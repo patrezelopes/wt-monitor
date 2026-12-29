@@ -19,6 +19,8 @@ make office-install  # keep it running as a systemd user service
 
 To use one Claude account per repository, see [One account per repository](accounts.md).
 
+Opening the Office with the token is enough: its **wt-monitor** button takes the permission to the other dashboard, with no need for `make open-terminals`.
+
 ### As a service
 
 `make office-install` creates `wt-office.service`, separate from `wt-monitor.service`. It starts when you log in and restarts if it fails.

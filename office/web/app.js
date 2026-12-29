@@ -398,14 +398,16 @@ async function ciclo() {
   setTimeout(ciclo, document.hidden ? 10000 : 2000);
 }
 
-/** O wt-monitor é outro serviço; ele guarda a porta deste para o caminho de volta. */
-const urlMonitor = (porta) => `http://${location.hostname}:${porta || 8765}/?office=${location.port || 80}`;
+/** O wt-monitor é outro serviço; ele guarda a porta deste para o caminho de volta. Se este navegador já pode agir aqui,
+ *  o token vai junto no fragmento (nunca enviado a servidor), porque cada porta tem o seu próprio localStorage. */
+const urlMonitor = (porta, frag = '') => `http://${location.hostname}:${porta || 8765}/?office=${location.port || 80}${frag}`;
+const fragToken = () => (M.auth ? '#token=' + localStorage.getItem('wt-office-monitor') : '');
 $('ir-monitor').href = urlMonitor();
 $('ir-monitor').addEventListener('click', async (e) => {
-  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.ctrlKey || e.metaKey || e.shiftKey) { e.currentTarget.href = urlMonitor(0, fragToken()); return; }
   e.preventDefault();
   const m = await api('monitor').catch(() => ({ up: true }));
-  if (m.up) { location.href = urlMonitor(m.port); return; }
+  if (m.up) { location.href = urlMonitor(m.port, fragToken()); return; }
   const av = $('troca-aviso');
   av.textContent = 'O wt-monitor está desligado. Ligue com: make install';
   av.hidden = false;

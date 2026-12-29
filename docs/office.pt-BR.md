@@ -19,6 +19,8 @@ make office-install  # deixa rodando como serviço de usuário do systemd
 
 Para usar uma conta do Claude por repositório, veja [Uma conta por repositório](accounts.pt-BR.md).
 
+Basta abrir o Escritório com o token: o botão **wt-monitor** leva a permissão para o outro painel, sem precisar do `make open-terminals`.
+
 ### Como serviço
 
 `make office-install` cria o `wt-office.service`, separado do `wt-monitor.service`. Ele inicia quando você faz login e reinicia se falhar.

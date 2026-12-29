@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Office: the **wt-monitor** button carries the permission along, so a browser allowed to act in the Office no longer needs `make open-terminals` for the dashboard.
+
 ### Documentation
 
 - Office: running it as a service (logs, restart, what happens when the folder moves) and a shortcut in the Ubuntu dock.

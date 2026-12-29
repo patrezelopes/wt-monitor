@@ -104,6 +104,11 @@ try {
   for (let i = 0; i < 30 && !existsSync(join(tmp, 'editor.log')); i++) await p.waitForTimeout(100);
   ok(readFileSync(join(tmp, 'editor.log'), 'utf8').trim() === api, 'abre o worktree no editor');
   if (process.argv[2]) await p.screenshot({ path: join(process.argv[2], 'e2e.png') });
+
+  await p.click('#ir-monitor');
+  await p.waitForURL((u) => u.port === String(PM));
+  await p.waitForFunction(() => TERM.authed);
+  ok(!p.url().includes(token), 'ir para o wt-monitor já leva a permissão, e o token sai da barra de endereço', p.url());
 } catch (e) { ok(false, 'teste interrompido', e.message.slice(0, 400)); if (b && process.argv[2]) await b.contexts()[0]?.pages()[0]?.screenshot({ path: join(process.argv[2], 'e2e.png') }); } finally {
   await b?.close();
   procs.forEach((x) => x.kill());
