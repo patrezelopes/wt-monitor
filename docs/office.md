@@ -19,6 +19,56 @@ make office-install  # keep it running as a systemd user service
 
 To use one Claude account per repository, see [One account per repository](accounts.md).
 
+### As a service
+
+`make office-install` creates `wt-office.service`, separate from `wt-monitor.service`. It starts when you log in and restarts if it fails.
+
+```bash
+systemctl --user status wt-office      # is it running?
+systemctl --user restart wt-office     # after changing the code or switching branches
+journalctl --user -u wt-office -f      # logs
+make office-uninstall                  # stop and remove it
+```
+
+`make status`, `make logs` and `make restart` are for wt-monitor only.
+
+Unlike wt-monitor, which is installed as a binary, the Office runs from the repository folder. If you move the folder, run `make office-install` again from the new place. If you switch branches, it uses that branch's code.
+
+### Shortcut in the Ubuntu dock
+
+Opens the Office in its own Chrome window, with the wt-monitor token, starting both services if they are stopped. It needs both services installed (`make install` and `make office-install`) and `curl`. Run from the repository folder:
+
+```bash
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons
+cp contrib/wt-office.png ~/.local/share/icons/
+
+cat > ~/.local/bin/wt-office-open <<'EOF'
+#!/bin/sh
+systemctl --user start wt-monitor.service wt-office.service
+i=0
+until curl -s -o /dev/null http://127.0.0.1:8770/ || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.5; done
+exec google-chrome --profile-directory=Default \
+  --app="http://127.0.0.1:8770/#monitor=$("$HOME/.local/bin/wt-monitor" --print-token)"
+EOF
+chmod +x ~/.local/bin/wt-office-open
+
+cat > ~/.local/share/applications/wt-office.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Escritório
+Exec=$HOME/.local/bin/wt-office-open
+Icon=$HOME/.local/share/icons/wt-office.png
+Terminal=false
+Categories=Development;
+StartupWMClass=chrome-127.0.0.1__-Default
+EOF
+```
+
+Then search for **Escritório** in the applications, right-click it and choose *Pin to Dash*.
+
+- **Chrome profile:** to use another one, change `Default` in both files. In `StartupWMClass`, spaces become `_`: `Profile 8` is `chrome-127.0.0.1__-Profile_8`.
+- **Other port:** change `8770` in `wt-office-open`.
+
 ## The screens
 
 The button at the top, **wt-monitor | Escritório**, switches between the two dashboards and appears in both. They are independent: if the other one is off, a message says how to start it.

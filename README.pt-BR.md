@@ -31,11 +31,12 @@ Use **uma conta do Claude por repositório** e acompanhe todas juntas: agentes t
 ```bash
 make office          # http://127.0.0.1:8770   (make office-demo para testar com dados fictícios)
 make office-open     # uma vez por navegador: libera iniciar tarefas, terminais e a IDE
+make office-install  # deixa rodando como serviço, iniciado no login
 ```
 
 - **[Primeiros passos](docs/getting-started.pt-BR.md)**: instalar, conectar os agentes e acompanhar a primeira tarefa.
 - **[Configurar uma conta por repositório](docs/accounts.pt-BR.md)**: um arquivo simples `pasta = conta`, e o `claude` troca sozinho.
-- **[Guia do Escritório](docs/office.pt-BR.md)**: as telas, configuração, VPS e container.
+- **[Guia do Escritório](docs/office.pt-BR.md)**: as telas, serviço, atalho na barra, configuração, VPS e container.
 
 Terminais, uso da máquina, prioridade e a sua IDE também estão lá, fornecidos pelo wt-monitor. O Escritório é um serviço separado e opcional. O restante desta página trata do painel wt-monitor.
 

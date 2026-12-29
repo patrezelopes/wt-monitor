@@ -31,11 +31,12 @@ Use **one Claude account per repository** and follow all of them together: agent
 ```bash
 make office          # http://127.0.0.1:8770   (make office-demo to try it with fictional data)
 make office-open     # once per browser: allows starting tasks, terminals and the IDE
+make office-install  # keep it running as a service, started at login
 ```
 
 - **[Getting started](docs/getting-started.md)**: install, connect your agents and follow the first task.
 - **[Set up one account per repository](docs/accounts.md)**: a small `folder = account` file, and `claude` switches by itself.
-- **[Office guide](docs/office.md)**: the screens, configuration, VPS and container.
+- **[Office guide](docs/office.md)**: the screens, service, dock shortcut, configuration, VPS and container.
 
 Terminals, machine usage, priority and your IDE are there too, provided by wt-monitor. The Office is a separate, optional service. The rest of this page is about the wt-monitor dashboard.
 

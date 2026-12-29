@@ -19,6 +19,56 @@ make office-install  # deixa rodando como serviço de usuário do systemd
 
 Para usar uma conta do Claude por repositório, veja [Uma conta por repositório](accounts.pt-BR.md).
 
+### Como serviço
+
+`make office-install` cria o `wt-office.service`, separado do `wt-monitor.service`. Ele inicia quando você faz login e reinicia se falhar.
+
+```bash
+systemctl --user status wt-office      # está rodando?
+systemctl --user restart wt-office     # depois de mudar o código ou trocar de branch
+journalctl --user -u wt-office -f      # logs
+make office-uninstall                  # para e remove
+```
+
+`make status`, `make logs` e `make restart` são só do wt-monitor.
+
+Ao contrário do wt-monitor, que é instalado como binário, o Escritório roda direto da pasta do repositório. Se você mover a pasta, rode `make office-install` de novo no lugar novo. Se trocar de branch, ele usa o código dessa branch.
+
+### Atalho na barra do Ubuntu
+
+Abre o Escritório numa janela própria do Chrome, já com o token do wt-monitor, e inicia os dois serviços se estiverem parados. Precisa dos dois serviços instalados (`make install` e `make office-install`) e do `curl`. Rode na pasta do repositório:
+
+```bash
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons
+cp contrib/wt-office.png ~/.local/share/icons/
+
+cat > ~/.local/bin/wt-office-open <<'EOF'
+#!/bin/sh
+systemctl --user start wt-monitor.service wt-office.service
+i=0
+until curl -s -o /dev/null http://127.0.0.1:8770/ || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.5; done
+exec google-chrome --profile-directory=Default \
+  --app="http://127.0.0.1:8770/#monitor=$("$HOME/.local/bin/wt-monitor" --print-token)"
+EOF
+chmod +x ~/.local/bin/wt-office-open
+
+cat > ~/.local/share/applications/wt-office.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Escritório
+Exec=$HOME/.local/bin/wt-office-open
+Icon=$HOME/.local/share/icons/wt-office.png
+Terminal=false
+Categories=Development;
+StartupWMClass=chrome-127.0.0.1__-Default
+EOF
+```
+
+Depois procure **Escritório** nos aplicativos, clique com o botão direito e escolha a opção de fixar na barra.
+
+- **Perfil do Chrome:** para usar outro, troque `Default` nos dois arquivos. No `StartupWMClass`, espaços viram `_`: `Profile 8` fica `chrome-127.0.0.1__-Profile_8`.
+- **Outra porta:** troque `8770` no `wt-office-open`.
+
 ## As telas
 
 O botão no topo, **wt-monitor | Escritório**, alterna entre os dois painéis e aparece nos dois. Eles são independentes: se o outro estiver desligado, um aviso mostra como ligar.

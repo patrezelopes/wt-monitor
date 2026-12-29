@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- Office: running it as a service (logs, restart, what happens when the folder moves) and a shortcut in the Ubuntu dock.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
