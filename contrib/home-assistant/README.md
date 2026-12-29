@@ -66,6 +66,8 @@ Environment=WT_NOTIFY_EVENTS=ask
 
 Then `systemctl --user restart wt-monitor` (this closes terminals started by the panel and resets priorities). Use `127.0.0.1` if Home Assistant runs on the same machine, otherwise its address on your network.
 
+To silence the Echo without touching the service, use the **Avisos** button in the panel's top bar: it pauses `WT_NOTIFY_CMD` until you turn it back on, even across restarts.
+
 ## 5. Test
 
 ```bash

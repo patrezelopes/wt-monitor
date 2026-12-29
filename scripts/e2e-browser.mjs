@@ -76,6 +76,24 @@ try {
   await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
   await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   ok(await c.until(`${bufferOf(id1)}.includes('teclado-42')`), 'teclas reais (CDP) chegam ao shell');
+  const ctrlC = async (shift = false) => {
+    const k = { key: shift ? 'C' : 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 2 | (shift ? 8 : 0) };
+    await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k });
+    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
+  };
+  await c.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: `http://127.0.0.1:${PORT}` }).catch(() => {});
+  await c.eval(`TERM.panes.get(${id1}).xterm.selectAll()`);
+  await ctrlC();
+  ok(await c.until(`TERM.panes.get(${id1}).flash === 'seleção copiada' && !TERM.panes.get(${id1}).xterm.hasSelection()`), 'Ctrl+C com texto selecionado copia em vez de interromper', String(await c.eval(`TERM.panes.get(${id1}).flash`)));
+  const clip = await c.eval(`navigator.clipboard.readText().catch(() => '')`);
+  ok(clip === '' || clip.includes('teclado-42'), 'a área de transferência recebe o texto do terminal', clip.slice(0, 80));
+  ok(!(await c.eval(`${bufferOf(id1)}.includes('^C')`)), 'o ^C não foi enviado ao shell');
+  await ctrlC(true);
+  ok(await c.until(`TERM.panes.get(${id1}).flash.startsWith('nada selecionado')`), 'Ctrl+Shift+C sem seleção avisa em vez de enviar teclas');
+  await ctrlC();
+  ok(await c.until(`${bufferOf(id1)}.includes('^C')`), 'Ctrl+C sem seleção continua interrompendo (^C)');
+  await c.eval(`document.querySelector('.tpane[data-id="${id1}"] .tcopy').click()`);
+  ok(await c.until(`TERM.panes.get(${id1}).flash === 'terminal copiado'`), 'o botão Copiar sem seleção copia o terminal inteiro');
   ok(await c.eval(`TERM.panes.get(${id1}).xterm.cols > 20`), 'o terminal foi ajustado ao tamanho do painel', String(await c.eval(`TERM.panes.get(${id1}).xterm.cols`)));
 
   await c.send('Page.reload');

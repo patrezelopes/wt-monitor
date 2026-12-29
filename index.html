@@ -45,6 +45,8 @@
   .chip { height:30px; padding:0 12px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--muted); font-size:13px; font-weight:500; cursor:pointer }
   .chip[aria-pressed="true"] { background:var(--elev); border-color:var(--border2); color:var(--text) }
   .chip span { color:var(--faint); font-weight:400; margin-left:4px }
+  .notif { display:inline-flex; align-items:center; gap:6px; white-space:nowrap }
+  .notif[aria-pressed="false"] { color:var(--faint); border-style:dashed }
 
   .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:24px }
   .kpi { padding:16px 18px }
@@ -168,6 +170,8 @@
   .tpane.on { border-color:var(--accent) }
   .thead2 { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--border); font-size:12.5px }
   .thead2 .nm { font-weight:600 } .thead2 .st { color:var(--faint); margin-left:auto }
+  .thead2 .tcopy { all:unset; cursor:pointer; padding:2px 8px; border:1px solid var(--border); border-radius:6px; color:var(--muted); font-size:11.5px }
+  .thead2 .tcopy:hover { color:var(--text); border-color:var(--border2) } .thead2 .tcopy:focus-visible { outline:2px solid var(--accent) }
   .tbody { flex:1; min-height:0; padding:8px 4px 4px 10px; background:var(--bg) }
   .tbody .xterm { height:100% } .tbody .xterm-viewport { background:transparent !important }
   .prio { display:inline-flex; align-items:center; height:17px; padding:0 6px; margin-left:8px; border:1px solid var(--border2); border-radius:5px; font-size:11px; font-weight:600; color:var(--muted); vertical-align:1px }
@@ -200,6 +204,7 @@
     <button type="button" data-mode="fun" aria-pressed="false">Arena</button>
     <button type="button" data-mode="term" aria-pressed="false" id="segterm" hidden>Terminais</button>
   </div>
+  <button type="button" class="chip notif" id="notif" hidden aria-pressed="true"></button>
   <span class="live"><span class="dot"></span><span id="live">conectando…</span></span>
 </header>
 
@@ -880,6 +885,32 @@ $('dbody').addEventListener('click', e => {
 });
 addEventListener('hashchange', () => { if (!DEMO) setTimeout(ctlProbe, 50); setTimeout(editorProbe, 50); });
 
+/* ---------- notificações externas (WT_NOTIFY_CMD, ex.: Alexa / Echo Show) ---------- */
+const NOTIF = { configured: false, enabled: true };
+const BELL = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>${on ? '' : '<path d="M3 3l18 18"/>'}</svg>`;
+function renderNotif() {
+  const b = $('notif'), on = NOTIF.enabled;
+  b.hidden = !NOTIF.configured;
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Avisos externos (Echo/Alexa) ligados. Clique para pausar.' : 'Avisos externos (Echo/Alexa) pausados. Clique para religar.';
+  setHTML(b, `${BELL(on)}${on ? 'Avisos' : 'Avisos pausados'}`);
+}
+async function notifProbe() {
+  if (DEMO) { NOTIF.configured = true; return renderNotif(); }
+  try { const j = await (await fetch('/api/notify')).json(); NOTIF.configured = !!j.configured; NOTIF.enabled = !!j.enabled; } catch { /* tenta de novo no próximo ciclo */ }
+  renderNotif();
+}
+$('notif').addEventListener('click', async () => {
+  const want = !NOTIF.enabled;
+  if (DEMO) { NOTIF.enabled = want; return renderNotif(); }
+  const b = $('notif'); b.disabled = true;
+  try {
+    const r = await fetch('/api/notify', { method: 'POST', headers: { 'X-WT': '1', 'Content-Type': 'text/plain' }, body: `on=${want ? 1 : 0}` });
+    if (r.ok) { const j = await r.json(); NOTIF.enabled = !!j.enabled; }
+  } catch { /* mantém o estado anterior */ }
+  b.disabled = false; renderNotif();
+});
+
 /* ---------- abrir no editor instalado (VS Code etc.; usa o mesmo token dos terminais) ---------- */
 const EDITOR = { name: '', authed: false };
 async function editorProbe() {
@@ -981,7 +1012,7 @@ function createPane(meta) {
   if (typeof Terminal === 'undefined') { termNote('O emulador de terminal não carregou (/vendor/xterm.js).'); return; }
   const el = document.createElement('section');
   el.className = 'card tpane'; el.dataset.id = meta.id;
-  el.innerHTML = `<div class="thead2"><span class="dot" style="background:var(--work)"></span><span class="nm"></span><span class="faint mono kd"></span><span class="st"></span></div><div class="tbody"></div>`;
+  el.innerHTML = `<div class="thead2"><span class="dot" style="background:var(--work)"></span><span class="nm"></span><span class="faint mono kd"></span><span class="st"></span><button type="button" class="tcopy" title="Copia a seleção; sem seleção, copia todo o terminal. Atalhos: Ctrl+C com texto selecionado, Ctrl+Shift+C. Se o programa capturar o mouse, segure Shift ao arrastar para selecionar.">Copiar</button></div><div class="tbody"></div>`;
   el.querySelector('.nm').textContent = meta.name;
   $('tgrid').appendChild(el);
   const xterm = new Terminal({ fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000, theme: termTheme(), allowProposedApi: false });
@@ -994,9 +1025,54 @@ function createPane(meta) {
   xterm.onData(d => { if (pane.ws && pane.ws.readyState === 1) pane.ws.send(enc.encode(d)); });
   xterm.onBinary(d => { if (pane.ws && pane.ws.readyState === 1) pane.ws.send(Uint8Array.from(d, c => c.charCodeAt(0))); });
   xterm.onResize(({ cols, rows }) => { if (pane.ws && pane.ws.readyState === 1) pane.ws.send(JSON.stringify({ resize: [cols, rows] })); });
+  // Ctrl+C com seleção copia (sem seleção continua sendo ^C); Ctrl+Shift+C copia; Ctrl+Shift+V deixa o navegador colar.
+  xterm.attachCustomKeyEventHandler(e => {
+    if (e.type !== 'keydown' || e.altKey) return true;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && k === 'c' && (e.shiftKey || xterm.hasSelection())) { e.preventDefault(); copyPane(pane, true); return false; }
+    if (e.ctrlKey && e.shiftKey && k === 'v') return false; // o evento paste chega ao xterm
+    return true;
+  });
+  const cb = el.querySelector('.tcopy');
+  cb.addEventListener('mousedown', e => e.preventDefault()); // mantém o foco (e a seleção) no terminal
+  cb.addEventListener('click', () => copyPane(pane, false));
   el.addEventListener('focusin', () => { if (TERM.active !== meta.id) { TERM.active = meta.id; renderTermTabs(); } });
   TERM.panes.set(meta.id, pane);
   DEMO ? demoConnect(pane) : connectPane(pane);
+}
+/* ---------- copiar do terminal ---------- */
+function legacyCopy(text) {
+  // Fora de contexto seguro (http por IP da rede) não há navigator.clipboard.
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* sem suporte */ }
+  ta.remove(); return ok;
+}
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) { try { await navigator.clipboard.writeText(text); return true; } catch { /* tenta o método antigo */ } }
+  return legacyCopy(text);
+}
+function paneText(xterm) {
+  const b = xterm.buffer.active, out = [];
+  for (let i = 0; i < b.length; i++) {
+    const l = b.getLine(i); if (!l) continue;
+    const next = b.getLine(i + 1), s = l.translateToString(!(next && next.isWrapped));
+    if (l.isWrapped && out.length) out[out.length - 1] += s; else out.push(s);
+  }
+  return out.join('\n').replace(/\s+$/, '');
+}
+function flashPane(pane, msg) {
+  pane.flash = msg; renderTermTabs();
+  clearTimeout(pane.flashT); pane.flashT = setTimeout(() => { pane.flash = ''; renderTermTabs(); }, 2000);
+}
+async function copyPane(pane, selectionOnly) {
+  const sel = pane.xterm.getSelection(), text = sel || (selectionOnly ? '' : paneText(pane.xterm));
+  if (!text) return flashPane(pane, 'nada selecionado (Shift+arrastar seleciona)');
+  const ok = await copyText(text);
+  if (ok && sel) pane.xterm.clearSelection();
+  flashPane(pane, !ok ? 'não foi possível copiar' : sel ? 'seleção copiada' : 'terminal copiado');
+  pane.xterm.focus();
 }
 function fitPane(pane) {
   // O painel pode ter sido fechado entre o render e o requestAnimationFrame.
@@ -1049,7 +1125,7 @@ function renderTermTabs() {
   }).join(''));
   for (const [id, p] of TERM.panes) {
     p.el.querySelector('.kd').textContent = p.meta.kind === 'claude' ? 'claude' : 'shell';
-    p.el.querySelector('.st').textContent = p.status;
+    p.el.querySelector('.st').textContent = p.flash || p.status;
     p.el.querySelector('.dot').style.background = p.meta.alive === false ? 'var(--idle)' : 'var(--work)';
     p.el.classList.toggle('on', id === TERM.active);
   }
@@ -1120,7 +1196,7 @@ async function tick() {
 }
 (async () => {
   await termInit();
-  await ctlProbe(); await editorProbe();
+  await ctlProbe(); await editorProbe(); await notifProbe();
   if (mode === 'term' && !TERM.enabled) mode = 'sober';
   updateTermAvailability();
   setMode(mode);
@@ -1132,6 +1208,7 @@ async function tick() {
   }
   tick(); setInterval(tick, 1000); setInterval(pollActivity, 1000);
   if (!DEMO) setInterval(() => { if (TERM.enabled) termPoll(); }, 3000);
+  if (!DEMO) setInterval(notifProbe, 15000); // outra aba pode ter mudado o estado
 })();
 </script>
 </body>

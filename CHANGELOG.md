@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Pause external notifications from the panel.** When `WT_NOTIFY_CMD` is set, a **Avisos** button appears in the top bar to pause and resume it (for example, to silence the Echo Show) without restarting the service. The choice is saved in `~/.config/wt-monitor/notify-muted` and survives restarts. Desktop notifications are not affected. API: `GET /api/notify`, and `POST /api/notify` with `on=0|1` and header `X-WT: 1`.
+
+- **Copy text from the terminals.** Ctrl+C copies when text is selected (without a selection it is still `^C`), Ctrl+Shift+C always copies, Ctrl+Shift+V pastes, and each pane has a **Copiar** button (the selection, or the whole terminal when nothing is selected). When the program captures the mouse (Claude Code, `vim`, `htop`), hold Shift while dragging to select. Copying also works over plain `http` from another machine on the network.
+
 ### Changed
 
 - **Answered questions stop counting as pending right away.** The agent hook now also runs on `PostToolUse` for `AskUserQuestion` and sends a `kind: answered` event, so `/api/attention` (and "quem precisa de mim" on Alexa) drops the question as soon as you answer it instead of at the end of the agent's turn. Run `make hooks` again to add the entry.

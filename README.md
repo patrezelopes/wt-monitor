@@ -134,6 +134,7 @@ A random 256-bit secret is created on first use in `~/.config/wt-monitor/token` 
 
 - **Tab "Terminais"**: pick a worktree and click *Novo terminal* (a login shell in that worktree, so your `PATH`, `nvm` and per-folder account switching apply; it falls back to `/bin/bash` when `$SHELL` is not set, as in systemd user services) or *Novo Claude* (the same shell, with `claude` already typed). The session drawer has the same two buttons, plus *Resume session*, which runs `claude --resume <id>` on the worktree's latest transcript.
 - **Sets**: terminals are grouped by worktree in tabs; the `1 / 2 / 4` switch shows that many side by side. Closing a tab kills the terminal's process group.
+- **Copy and paste**: with text selected, Ctrl+C copies (without a selection it is still `^C`); Ctrl+Shift+C always copies and Ctrl+Shift+V pastes. The *Copiar* button at the top of each pane copies the selection, or the whole terminal when nothing is selected. If the program captures the mouse (Claude Code, `vim`, `htop`), hold **Shift** while dragging to select.
 - **Reconnect**: terminals live in the server, not in the page. Reload or reopen the browser and they come back with the last 256 KB of output; ended terminals stay listed for 10 minutes with their exit code. At most 16 run at once.
 - Only terminals **started by the panel** are managed; it never attaches to terminals you opened elsewhere.
 

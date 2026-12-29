@@ -6,6 +6,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -376,15 +377,65 @@ fn hook_json(kind: &str, worktree: &str, title: &str, body: &str, urgent: bool) 
     )
 }
 
+/// Pausa do hook externo, ligada/desligada pelo painel (`/api/notify`). Vale até reiniciar e,
+/// além disso, fica gravada em `notify-muted` na pasta de configuração para sobreviver a reinícios.
+static HOOK_MUTED: AtomicBool = AtomicBool::new(false);
+
+fn hook_cmd() -> Option<String> {
+    std::env::var("WT_NOTIFY_CMD")
+        .ok()
+        .filter(|c| !c.trim().is_empty())
+}
+
+/// `$XDG_CONFIG_HOME/wt-monitor/notify-muted` (ou `~/.config/...`): existe = hook pausado.
+fn mute_path() -> PathBuf {
+    std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config"))
+        .join("wt-monitor")
+        .join("notify-muted")
+}
+
+fn set_hook_muted(muted: bool) {
+    HOOK_MUTED.store(muted, Ordering::Relaxed);
+    let p = mute_path();
+    let r = if muted {
+        p.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|_| fs::write(&p, ""))
+    } else {
+        match fs::remove_file(&p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        }
+    };
+    if let Err(e) = r {
+        eprintln!(
+            "notificações externas: não foi possível gravar {}: {e}",
+            p.display()
+        );
+    }
+}
+
+fn notify_json() -> String {
+    format!(
+        "{{\"configured\":{},\"enabled\":{}}}",
+        hook_cmd().is_some(),
+        !HOOK_MUTED.load(Ordering::Relaxed)
+    )
+}
+
 /// Hook opt-in: se `WT_NOTIFY_CMD` estiver definido, roda-o com `sh -c` a cada notificação.
 /// O comando vem só do ambiente (nunca de uma requisição); recebe os dados em variáveis
 /// `WT_EVENT`, `WT_WORKTREE`, `WT_TITLE`, `WT_BODY`, `WT_URGENT` e `WT_NOTIFY_JSON`.
 /// Roda numa thread própria e é morto após 10 s, então nunca atrasa o painel.
 fn notify_hook(kind: &str, worktree: &str, title: &str, body: &str, urgent: bool) {
-    let Some(cmd) = std::env::var("WT_NOTIFY_CMD")
-        .ok()
-        .filter(|c| !c.trim().is_empty())
-    else {
+    if HOOK_MUTED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(cmd) = hook_cmd() else {
         return;
     };
     if let Ok(only) = std::env::var("WT_NOTIFY_EVENTS") {
@@ -1161,6 +1212,20 @@ fn serve(mut s: TcpStream, ctx: &Ctx) {
     if route == "/api/preview" {
         return respond(&mut s, "200 OK", "application/json", &preview(ctx, query));
     }
+    if route == "/api/notify" {
+        if method == "POST" {
+            // Mesmo esquema do /event: o cabeçalho customizado força preflight CORS.
+            if hdr("x-wt").as_deref() != Some("1") {
+                return respond(&mut s, "403 Forbidden", "text/plain", "forbidden");
+            }
+            match qparam(&body, "on") {
+                Some("1") => set_hook_muted(false),
+                Some("0") => set_hook_muted(true),
+                _ => return respond(&mut s, "400 Bad Request", "text/plain", "on=1 ou on=0"),
+            }
+        }
+        return respond(&mut s, "200 OK", "application/json", &notify_json());
+    }
     if route == "/api/attention" {
         return respond(&mut s, "200 OK", "application/json", &attention_json(ctx));
     }
@@ -1219,6 +1284,7 @@ fn main() {
         String::new()
     };
     let control = Arc::new(sched::Control::new(control));
+    HOOK_MUTED.store(mute_path().exists(), Ordering::Relaxed);
     let ctx = Arc::new(Ctx {
         data: Arc::new(Mutex::new(String::from("{}"))),
         events: Arc::new(Mutex::new(VecDeque::new())),

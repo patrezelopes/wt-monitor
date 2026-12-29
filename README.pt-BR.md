@@ -134,6 +134,7 @@ Um segredo aleatório de 256 bits é criado no primeiro uso em `~/.config/wt-mon
 
 - **Aba "Terminais"**: escolha um worktree e clique em *Novo terminal* (um shell de login naquele worktree, então valem o seu `PATH`, o `nvm` e a troca de conta por pasta; usa `/bin/bash` quando `$SHELL` não está definido, como nos serviços de usuário do systemd) ou *Novo Claude* (o mesmo shell, com `claude` já digitado). A gaveta da sessão tem os mesmos dois botões, mais *Retomar sessão*, que roda `claude --resume <id>` na transcrição mais recente do worktree.
 - **Conjuntos**: os terminais ficam agrupados por worktree em abas; o seletor `1 / 2 / 4` mostra essa quantidade lado a lado. Fechar uma aba encerra o grupo de processos do terminal.
+- **Copiar e colar**: com texto selecionado, Ctrl+C copia (sem seleção continua sendo `^C`); Ctrl+Shift+C sempre copia e Ctrl+Shift+V cola. O botão *Copiar* no topo de cada painel copia a seleção, ou o terminal inteiro quando nada está selecionado. Se o programa captura o mouse (Claude Code, `vim`, `htop`), segure **Shift** ao arrastar para selecionar.
 - **Reconexão**: os terminais vivem no servidor, não na página. Recarregue ou reabra o navegador e eles voltam com os últimos 256 KB de saída; os encerrados continuam listados por 10 minutos com o código de saída. No máximo 16 ao mesmo tempo.
 - Só terminais **iniciados pelo painel** são gerenciados; ele nunca se conecta a terminais que você abriu em outro lugar.
 
