@@ -22,7 +22,8 @@ INSTALL_FLAGS     = $(if $(INSTALL_TERMINALS), --terminals)$(if $(INSTALL_CONTRO
 .DEFAULT_GOAL := help
 .PHONY: help build run open open-terminals open-control test fmt fmt-check lint js-check check e2e \
         install uninstall restart status logs linger \
-        hooks hooks-uninstall hook-test screenshots clean
+        hooks hooks-uninstall hook-test screenshots clean \
+        office office-open office-demo office-test office-e2e office-install office-uninstall office-screenshots
 
 help: ## Show this help
 	@echo "Usage: make <target> [ROOT=$(ROOT)] [PORT=$(PORT)] [PREFIX=$(PREFIX)] [CONFIG_DIRS=...]"
@@ -61,7 +62,7 @@ lint: ## Run clippy (warnings are errors)
 js-check: ## Syntax-check the page script (needs node)
 	scripts/js-check.sh
 
-check: fmt-check lint test js-check ## Static checks and unit tests
+check: fmt-check lint test js-check office-test ## Static checks and unit tests
 
 e2e: build ## End-to-end tests: terminals, priority control (real cgroups) and a real Chrome (needs node)
 	node scripts/e2e-terminals.mjs
@@ -101,6 +102,42 @@ logs: ## Follow the service logs
 
 linger: ## Start the service at boot, before you log in
 	loginctl enable-linger $(USER)
+
+# ---- office: every agent and account on one screen (docs/office.md) ----------
+
+OFFICE_PORT ?= 8770
+
+office: ## Run the Office on OFFICE_PORT (default 8770)
+	python3 -m office --port $(OFFICE_PORT)
+
+office-open: build ## Open the Office with the wt-monitor token, to use terminals, priority and the editor from it
+	xdg-open "http://127.0.0.1:$(OFFICE_PORT)/#monitor=$$(target/release/wt-monitor --print-token)"
+
+office-demo: ## Run the Office with fictional data
+	python3 -m office --port $(OFFICE_PORT) --demo
+
+office-test: ## Test the Office (needs python3, git and node)
+	node --check office/web/app.js && node --check office/web/monitor.js
+	python3 -m unittest office.tests.test_office
+
+office-e2e: build ## End-to-end test in a real Chrome, with a fake claude (needs playwright)
+	node office/tests/e2e.mjs
+
+office-install: ## Install and start the Office as a user service, running from this folder
+	install -d $(UNIT_DIR)
+	sed -e 's|@DIR@|$(CURDIR)|' -e 's|@PORT@|$(OFFICE_PORT)|' contrib/wt-office.service.in > $(UNIT_DIR)/wt-office.service
+	systemctl --user daemon-reload
+	systemctl --user enable wt-office.service
+	systemctl --user restart wt-office.service
+	@echo "Office running at http://127.0.0.1:$(OFFICE_PORT)"
+
+office-uninstall: ## Stop and remove the Office service
+	-systemctl --user disable --now wt-office.service
+	rm -f $(UNIT_DIR)/wt-office.service
+	systemctl --user daemon-reload
+
+office-screenshots: ## Regenerate docs/img/office*.png from fictional data (needs Chrome and playwright)
+	scripts/office-screenshots.sh
 
 # ---- Claude Code agent hook -------------------------------------------------
 

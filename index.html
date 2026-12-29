@@ -32,6 +32,9 @@
   .seg { display:inline-flex; padding:2px; border:1px solid var(--border); border-radius:8px; background:var(--surface) }
   .seg button { all:unset; cursor:pointer; padding:4px 12px; border-radius:6px; font-size:13px; color:var(--muted) }
   .seg button[aria-pressed="true"] { background:var(--elev); color:var(--text); font-weight:500 }
+  .seg a { padding:4px 12px; border-radius:6px; font-size:13px; color:var(--muted); text-decoration:none; white-space:nowrap } .seg a:hover { color:var(--text) }
+  .seg a[aria-current] { background:var(--elev); color:var(--text); font-weight:600 }
+  .swmsg { font-size:12.5px; color:var(--wait) }
   .seg button:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
   .live { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); white-space:nowrap }
   .dot { width:6px; height:6px; border-radius:50%; background:currentColor; flex:none }
@@ -83,10 +86,11 @@
   /* gaveta */
   .scrim { position:fixed; inset:0; background:var(--scrim); z-index:9 }
   .drawer { position:fixed; top:0; right:0; bottom:0; width:min(680px,100vw); display:flex; flex-direction:column; background:var(--surface); border-left:1px solid var(--border2); box-shadow:-24px 0 48px rgba(0,0,0,.35); z-index:10 }
-  .dh { padding:18px 24px 0 } .dh .t { display:flex; align-items:center; gap:10px } .dh .t > * { flex-shrink:0 } .dh h2 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.02em; min-width:0; flex-shrink:1 !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .dh { padding:18px 24px 0 } .dh .t { display:flex; align-items:center; gap:10px } #dbranch { flex-shrink:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; line-height:20px } #dbranch[hidden] { display:none } .dh .t > * { flex-shrink:0 } .dh h2 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.02em; min-width:0; flex-shrink:1 !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   .tag { display:inline-flex; align-items:center; height:22px; padding:0 8px; border:1px solid var(--border2); border-radius:6px; color:var(--muted); font-size:11.5px }
   .iconbtn { all:unset; cursor:pointer; display:grid; place-items:center; width:28px; height:28px; color:var(--muted) } .iconbtn:hover { color:var(--text) } .iconbtn:focus-visible { outline:2px solid var(--accent); border-radius:6px }
   #dpin.on { color:var(--wait) }
+  .dacts { display:flex; flex-wrap:wrap; gap:8px } .dacts .chip { margin-top:12px }
   .dsub { margin:6px 0 0; color:var(--faint); font-size:12.5px }
   .tabs { display:flex; gap:20px; margin-top:16px; border-bottom:1px solid var(--border); margin-left:-24px; margin-right:-24px; padding:0 24px }
   .tabs button { all:unset; cursor:pointer; padding:8px 0 10px; border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--muted); font-size:13px; font-weight:500 }
@@ -193,8 +197,9 @@
 <header class="nav">
   <div class="brand">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x=".5" y=".5" width="23" height="23" rx="6" fill="var(--elev)" stroke="var(--border2)"/><path d="M6 8h7M6 12h12M6 16h9" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/></svg>
-    wt-monitor
+    <nav class="seg" aria-label="Trocar de painel"><a href="/" aria-current="page">wt-monitor</a><a href="http://127.0.0.1:8770/" id="tooffice">Escritório</a></nav>
   </div>
+  <span class="swmsg" id="swmsg" role="status" hidden></span>
   <span class="root mono" id="root"></span>
   <div class="search"><label>
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -258,13 +263,15 @@
 <aside class="drawer" id="drawer" role="dialog" aria-labelledby="dtitle" hidden>
   <div class="dh">
     <div class="t"><h2 id="dtitle"></h2><span class="tag mono" id="dbranch"></span><span id="dstatus"></span><span style="flex:1"></span>
+      <button type="button" class="iconbtn" id="dpin"></button>
+      <button type="button" class="iconbtn" id="dclose" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="dsub" id="dsub"></p>
+    <div class="dacts">
       <button type="button" class="chip" id="deditor" hidden>Editor</button>
       <button type="button" class="chip" id="dterm" hidden>Terminal</button>
       <button type="button" class="chip" id="dclaude" hidden>Claude</button>
       <button type="button" class="chip" id="dresume" hidden title="Abre um terminal e retoma a última sessão do Claude neste worktree">Retomar sessão</button>
-      <button type="button" class="iconbtn" id="dpin"></button>
-      <button type="button" class="iconbtn" id="dclose" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <p class="dsub" id="dsub"></p>
+    </div>
     <div class="tabs" role="tablist" id="tabs"></div>
   </div>
   <div class="dbody" id="dbody"></div>
@@ -361,6 +368,20 @@ const brief = (v, n) => { v = typeof v === 'string' ? v : JSON.stringify(v ?? ''
 // Preferências ficam no navegador; a página funciona sem localStorage (e o modo demo não grava nada).
 const load = (k, d) => { if (DEMO) return d; try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const store = (k, v) => { if (!DEMO) try { localStorage.setItem(k, v); } catch {} };
+
+// ---- troca de painel: o Escritório é outro serviço (docs/office.md). Ele informa a própria porta em ?office=.
+{
+  const given = QS.get('office');
+  if (/^\d{2,5}$/.test(given || '')) store('wt-office-port', given);
+  const link = document.getElementById('tooffice'), msg = document.getElementById('swmsg');
+  link.href = `http://${location.hostname || '127.0.0.1'}:${load('wt-office-port', '8770')}/`;
+  link.addEventListener('click', async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return; // abrir em outra aba segue normal
+    e.preventDefault();
+    try { await fetch(link.href + 'health', { mode: 'no-cors', signal: AbortSignal.timeout(2000) }); location.href = link.href; }
+    catch { msg.textContent = 'O Escritório está desligado. Ligue com: make office-install'; msg.hidden = false; setTimeout(() => { msg.hidden = true; }, 8000); }
+  });
+}
 const setHTML = (el, h) => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };
 const baseName = cmd => (cmd.split(' ')[0] || '').split('/').pop();
 const nowSec = () => DEMO ? Date.now() / 1000 : (data ? data.t : Date.now() / 1000);

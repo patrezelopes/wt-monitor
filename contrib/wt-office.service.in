@@ -1,0 +1,12 @@
+[Unit]
+Description=wt-office: every Claude Code agent and account on one screen
+
+[Service]
+WorkingDirectory=@DIR@
+ExecStart=/usr/bin/env python3 -m office --port @PORT@
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

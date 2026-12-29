@@ -6,7 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
+
+- **Office: every agent, account and repository on one screen.** A separate service in `office/` (`make office`, port 8770) with a pixel-art office, conversations grouped by repository, code diffs per worktree and the board actions made by each project's own orchestrator. It runs locally, on a VPS or in a container. See [docs/office.md](docs/office.md).
+
+- **One Claude account per repository.** A `folder = account` file in `~/.config/wt-monitor/accounts` and a shell function that switches accounts by folder; the Office shows the map and flags conversations opened in the wrong account. See [docs/accounts.md](docs/accounts.md).
+
+- **Work from the Office.** Start a task with the right account, reply to an agent, resume a closed conversation, use the terminals, see CPU and memory per worktree, change priority and open a worktree in your IDE. All of it goes through wt-monitor and needs its token (`make office-open`).
+
+- **Switch between wt-monitor and the Office** with a button at the top of both.
+
+- **Getting started guide**, from installation to following your first task: [docs/getting-started.md](docs/getting-started.md).
 
 - **Pause external notifications from the panel.** When `WT_NOTIFY_CMD` is set, a **Avisos** button appears in the top bar to pause and resume it (for example, to silence the Echo Show) without restarting the service. The choice is saved in `~/.config/wt-monitor/notify-muted` and survives restarts. Desktop notifications are not affected. API: `GET /api/notify`, and `POST /api/notify` with `on=0|1` and header `X-WT: 1`.
 
@@ -15,6 +27,10 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - **Answered questions stop counting as pending right away.** The agent hook now also runs on `PostToolUse` for `AskUserQuestion` and sends a `kind: answered` event, so `/api/attention` (and "quem precisa de mim" on Alexa) drops the question as soon as you answer it instead of at the end of the agent's turn. Run `make hooks` again to add the entry.
+
+### Fixed
+
+- **The session drawer shows its title and close button again.** With terminals and the editor enabled, the action buttons pushed the worktree name, the pin and the close button out of view. The actions now have their own row.
 
 ## [0.5.0] - 2026-11-12
 
@@ -98,7 +114,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Initial release: per-worktree CPU, memory, threads and CPU affinity from `/proc`; alerts with desktop notifications; Claude Code `Stop` hook for "task finished" events; session preview; pins; playful view; systemd user service.
 
-[Unreleased]: https://github.com/patrezelopes/wt-monitor/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/patrezelopes/wt-monitor/compare/v0.3.0...v0.3.1

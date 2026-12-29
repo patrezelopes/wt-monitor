@@ -299,8 +299,9 @@ impl Terms {
             .map(|t| {
                 let exit = t.exit.lock().unwrap().map_or("null".to_string(), |c| c.to_string());
                 format!(
-                    "{{\"id\":{},\"path\":\"{}\",\"name\":\"{}\",\"kind\":\"{}\",\"alive\":{},\"exit\":{exit},\"t\":{:.0}}}",
+                    "{{\"id\":{},\"pid\":{},\"path\":\"{}\",\"name\":\"{}\",\"kind\":\"{}\",\"alive\":{},\"exit\":{exit},\"t\":{:.0}}}",
                     t.id,
+                    t.pid,
                     esc(&t.path),
                     esc(&t.name),
                     t.kind,

@@ -18,6 +18,27 @@ Single static binary, **zero dependencies** (Rust standard library only), Linux 
 |---|---|
 | ![terminals](docs/img/terminals.png) | ![priority](docs/img/priority.png) |
 
+## Office: every account and repository on one screen
+
+Use **one Claude account per repository** and follow all of them together: agents at work, questions waiting for you, conversations, code changes and what the agents did on ClickUp.
+
+![Office](docs/img/office.png)
+
+| Code changed by each conversation | Accounts per folder |
+|---|---|
+| ![code](docs/img/office-code.png) | ![accounts](docs/img/office-accounts.png) |
+
+```bash
+make office          # http://127.0.0.1:8770   (make office-demo to try it with fictional data)
+make office-open     # once per browser: allows starting tasks, terminals and the IDE
+```
+
+- **[Getting started](docs/getting-started.md)**: install, connect your agents and follow the first task.
+- **[Set up one account per repository](docs/accounts.md)**: a small `folder = account` file, and `claude` switches by itself.
+- **[Office guide](docs/office.md)**: the screens, configuration, VPS and container.
+
+Terminals, machine usage, priority and your IDE are there too, provided by wt-monitor. The Office is a separate, optional service. The rest of this page is about the wt-monitor dashboard.
+
 ## Features
 
 - **Per-worktree view** – processes are grouped by the nearest directory containing `.git` (a file in linked worktrees, a folder in normal repos). Branch, status, CPU %, memory, threads, CPU affinity, and 60 s history charts.
@@ -42,11 +63,13 @@ wt-monitor sits in a different place from tools such as [Orca](https://github.co
 - It is a single binary with no Rust dependencies, no network requests and a loopback-only server.
 - It owns only the terminals **it starts itself**, and only if you opt in.
 
-Things it deliberately does **not** try to be: an editor, an embedded browser, a diff reviewer, an SSH client, a mobile app or a scheduler. If you want those, use a tool built for them; nothing stops you from using both (we have not tested that).
+Things the dashboard deliberately does **not** try to be (the optional [Office](docs/office.md) does show diffs): an editor, an embedded browser, a diff reviewer, an SSH client, a mobile app or a scheduler. If you want those, use a tool built for them; nothing stops you from using both (we have not tested that).
 
 This comparison is based on the projects' public READMEs and docs as of October 2026. If something is out of date, please [open an issue](https://github.com/patrezelopes/wt-monitor/issues).
 
 ## Quick start
+
+New here? The **[getting started guide](docs/getting-started.md)** goes from installation to following your first task, with pictures. The short version:
 
 Requirements: Linux, a Rust toolchain (`cargo`), and `notify-send` (package `libnotify-bin`) for notifications.
 

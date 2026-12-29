@@ -31,4 +31,12 @@ wt-monitor is a local tool for a single user's machine.
 - It only moves processes whose working directory is inside a worktree under the root, and only into cgroups it created itself (`wtm-*`) in the slice systemd delegated to your user. Anything the kernel does not let your user move is skipped.
 - A stolen token therefore lets an attacker deprioritise or throttle your worktrees, not read data or run code; for code execution see the terminals above, which use the same token.
 
+**Office (separate service, `office/`):** its own routes are `GET` and read-only, and it makes no outside requests.
+- `/mon/*` and `/ws/term/*` relay a **closed list** of wt-monitor routes on `127.0.0.1` (dashboard data, terminals, priority, editor, notifications). The Office never reads, stores or adds the wt-monitor token: your browser sends it and wt-monitor checks it, so without the token nothing can be run. Anyone holding it can run commands as your user from the Office too.
+- Relayed changes also need the `X-WT: 1` header, and the terminal WebSocket an `Origin` equal to the Office's own address.
+- On loopback it needs no token and rejects any other `Host`, like the dashboard: **other local users can read your conversations and diffs**. Use `--require-token` on a shared machine.
+- On any other address a 256-bit token is mandatory on every `/api/*` route. It is kept in a `0600` file and compared in constant time. There is no TLS: use an SSH tunnel or an HTTPS proxy.
+- Diffs are served only for worktrees of the projects your conversations ran in, and only for files git lists as changed. The content of files such as `.env` and `*.pem` is never sent.
+- Credentials in known formats are masked in conversations on a best-effort basis; treat the screen as sensitive.
+
 **Out of scope:** attackers who already run code as your user (they can do anything), and exposing the port beyond loopback (don't: there is no TLS and no user authentication).

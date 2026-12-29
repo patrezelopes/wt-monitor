@@ -18,6 +18,27 @@ Um único binário, **sem dependências** (só a biblioteca padrão do Rust), s�
 |---|---|
 | ![terminais](docs/img/terminals.png) | ![prioridade](docs/img/priority.png) |
 
+## Escritório: todas as contas e repositórios numa tela
+
+Use **uma conta do Claude por repositório** e acompanhe todas juntas: agentes trabalhando, perguntas esperando você, conversas, alterações no código e o que os agentes fizeram no ClickUp.
+
+![Escritório](docs/img/office.png)
+
+| Código alterado em cada conversa | Contas por pasta |
+|---|---|
+| ![código](docs/img/office-code.png) | ![contas](docs/img/office-accounts.png) |
+
+```bash
+make office          # http://127.0.0.1:8770   (make office-demo para testar com dados fictícios)
+make office-open     # uma vez por navegador: libera iniciar tarefas, terminais e a IDE
+```
+
+- **[Primeiros passos](docs/getting-started.pt-BR.md)**: instalar, conectar os agentes e acompanhar a primeira tarefa.
+- **[Configurar uma conta por repositório](docs/accounts.pt-BR.md)**: um arquivo simples `pasta = conta`, e o `claude` troca sozinho.
+- **[Guia do Escritório](docs/office.pt-BR.md)**: as telas, configuração, VPS e container.
+
+Terminais, uso da máquina, prioridade e a sua IDE também estão lá, fornecidos pelo wt-monitor. O Escritório é um serviço separado e opcional. O restante desta página trata do painel wt-monitor.
+
 ## Recursos
 
 - **Visão por worktree** – os processos são agrupados pelo diretório mais próximo que contém `.git` (arquivo nos worktrees ligados, pasta nos repositórios normais). Branch, status, CPU %, memória, threads, afinidade e gráficos de 60 s.
@@ -42,11 +63,13 @@ O wt-monitor ocupa um lugar diferente de ferramentas como o [Orca](https://githu
 - É um único binário, sem dependências de Rust, sem requisições de rede e com o servidor só em loopback.
 - Só é dono dos terminais que **ele mesmo inicia**, e só se você habilitar.
 
-O que ele deliberadamente **não** tenta ser: editor, navegador embutido, revisor de diff, cliente SSH, aplicativo móvel ou agendador. Se você precisa disso, use uma ferramenta feita para isso; nada impede usar as duas (não testamos).
+O que o painel deliberadamente **não** tenta ser (o [Escritório](docs/office.pt-BR.md), opcional, mostra diffs): editor, navegador embutido, revisor de diff, cliente SSH, aplicativo móvel ou agendador. Se você precisa disso, use uma ferramenta feita para isso; nada impede usar as duas (não testamos).
 
 Esta comparação se baseia nos READMEs e na documentação públicos dos projetos em outubro de 2026. Se algo estiver desatualizado, [abra uma issue](https://github.com/patrezelopes/wt-monitor/issues).
 
 ## Início rápido
+
+Primeira vez aqui? O **[guia de primeiros passos](docs/getting-started.pt-BR.md)** vai da instalação até acompanhar a primeira tarefa, com imagens. A versão curta:
 
 Requisitos: Linux, Rust (`cargo`) e `notify-send` (pacote `libnotify-bin`) para as notificações.
 

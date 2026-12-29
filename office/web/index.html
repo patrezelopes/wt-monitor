@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escritório</title>
+<link rel="icon" type="image/png" href="/gente.png">
+<link rel="stylesheet" href="/xterm.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<nav id="lado" aria-label="Conversas">
+  <h1 class="oculto">Escritório</h1>
+  <div class="abas troca" role="navigation" aria-label="Trocar de painel"><a id="ir-monitor" href="http://127.0.0.1:8765/">wt-monitor</a><a href="/" aria-current="page">Escritório</a></div>
+  <p id="troca-aviso" class="mini st-waiting" role="status" hidden></p>
+  <label class="campo">Buscar conversa <input id="busca" type="search" placeholder="Título, branch ou card"></label>
+  <div id="pastas"></div>
+  <button id="avisos" class="contorno" hidden title="Liga ou pausa os avisos externos (Echo, Home Assistant)"></button>
+  <button id="ver-contas" class="contorno">Contas por pasta</button>
+</nav>
+<main>
+  <header>
+    <div class="titulo"><strong id="pasta-nome"></strong> <span id="resumo" role="status"></span></div>
+    <div class="direita"><div id="abas" class="abas"></div></div>
+  </header>
+  <div id="vista"></div>
+  <form id="nova">
+    <label for="pedido">Nova tarefa <span id="nova-onde"></span></label>
+    <div class="linha">
+      <input id="pedido" autocomplete="off" placeholder="Descreva o que precisa ser feito">
+      <button class="primario" id="enviar-nova">Copiar comando</button>
+    </div>
+    <output id="comando" hidden></output>
+  </form>
+</main>
+<aside id="detalhe" aria-label="Conversa selecionada"></aside>
+<p id="recado" role="status" hidden></p>
+<script src="/xterm.js"></script>
+<script src="/addon-fit.js"></script>
+<script src="/app.js"></script>
+<script src="/monitor.js"></script>
+</body>
+</html>
