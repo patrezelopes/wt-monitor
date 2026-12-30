@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows
 - **macOS support for the core dashboard.** Native `libproc`/Mach/`sysctl` sampling, POSIX terminals with per-OS constants, desktop notifications through `osascript`, editor discovery and a macOS CI job. API/UI now expose `platform` and capabilities; queue wait, PSI, affinity and last core are `null`/empty on macOS and the priority control reports itself unavailable.
 
 - **macOS login service.** `make install` now installs a launchd user agent (with terminals on by default) and `make uninstall`, `make restart`, `make status` and `make logs` manage it. The agent starts at login, not before login.
+## [0.6.1] - 2026-12-30
 
 ### Changed
 
@@ -129,7 +130,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Initial release: per-worktree CPU, memory, threads and CPU affinity from `/proc`; alerts with desktop notifications; Claude Code `Stop` hook for "task finished" events; session preview; pins; playful view; systemd user service.
 
-[Unreleased]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.3.1...v0.4.0
