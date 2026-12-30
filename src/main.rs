@@ -12,12 +12,13 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod editor;
+mod notify;
+mod platform;
 mod pty;
 mod sched;
 mod terms;
 mod ws;
 
-const TICK: f64 = 100.0; // CLK_TCK no Linux
 const INDEX: &str = include_str!("../index.html");
 // Emulador de terminal do navegador (xterm.js, MIT), embutido no binário: nenhuma requisição de rede.
 const XTERM_JS: &str = include_str!("../vendor/xterm/xterm.js");
@@ -28,12 +29,12 @@ struct Proc {
     pid: u32,
     wt: PathBuf,
     cmd: String,
-    ticks: u64,
-    cpu: u32,
+    cpu_ns: u64,
+    cpu: Option<u32>,
     threads: u32,
     rss: u64,
-    aff: String,
-    sched: (u64, u64),
+    aff: Option<String>,
+    sched: Option<(u64, u64)>,
 }
 
 fn esc(s: &str) -> String {
@@ -73,92 +74,13 @@ fn worktree_of(
     found
 }
 
-fn proc_info(pid: u32, root: &Path, cache: &mut HashMap<PathBuf, Option<PathBuf>>) -> Option<Proc> {
-    let cwd = fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
-    if !cwd.starts_with(root) {
-        return None;
+/// Cálculo comum de CPU de um processo: 100% = um núcleo.
+fn cpu_percent(delta_ns: u64, dt: f64) -> f64 {
+    if dt > 0.0 {
+        100.0 * delta_ns as f64 / 1e9 / dt
+    } else {
+        0.0
     }
-    let wt = worktree_of(&cwd, root, cache)?;
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    let rest: Vec<&str> = stat[stat.rfind(')')? + 2..].split_whitespace().collect();
-    let n = |i: usize| rest.get(i).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-    let cmd = fs::read(format!("/proc/{pid}/cmdline"))
-        .map(|b| {
-            String::from_utf8_lossy(&b)
-                .replace('\0', " ")
-                .trim()
-                .chars()
-                .take(160)
-                .collect()
-        })
-        .unwrap_or_default();
-    let (mut rss, mut aff) = (0, String::new());
-    for l in status.lines() {
-        if let Some(v) = l.strip_prefix("VmRSS:") {
-            rss = v
-                .split_whitespace()
-                .next()
-                .and_then(|x| x.parse::<u64>().ok())
-                .unwrap_or(0)
-                * 1024;
-        } else if let Some(v) = l.strip_prefix("Cpus_allowed_list:") {
-            aff = v.trim().to_string();
-        }
-    }
-    Some(Proc {
-        pid,
-        wt,
-        cmd,
-        ticks: n(11) + n(12),
-        cpu: n(36) as u32,
-        threads: n(17) as u32,
-        rss,
-        aff,
-        sched: sched::proc_sched(pid).unwrap_or_default(),
-    })
-}
-
-/// (total, idle+iowait) por core
-fn cpu_totals() -> BTreeMap<usize, (u64, u64)> {
-    let mut out = BTreeMap::new();
-    for l in fs::read_to_string("/proc/stat").unwrap_or_default().lines() {
-        let mut it = l.split_whitespace();
-        let Some(name) = it.next() else { continue };
-        let Some(idx) = name
-            .strip_prefix("cpu")
-            .and_then(|d| d.parse::<usize>().ok())
-        else {
-            continue;
-        };
-        let v: Vec<u64> = it.filter_map(|x| x.parse().ok()).collect();
-        if v.len() >= 5 {
-            out.insert(idx, (v.iter().sum(), v[3] + v[4]));
-        }
-    }
-    out
-}
-
-fn mem_info() -> (u64, u64) {
-    let (mut total, mut avail) = (0, 0);
-    for l in fs::read_to_string("/proc/meminfo")
-        .unwrap_or_default()
-        .lines()
-    {
-        let kb = |v: &str| {
-            v.split_whitespace()
-                .next()
-                .and_then(|x| x.parse::<u64>().ok())
-                .unwrap_or(0)
-                * 1024
-        };
-        if let Some(v) = l.strip_prefix("MemTotal:") {
-            total = kb(v);
-        } else if let Some(v) = l.strip_prefix("MemAvailable:") {
-            avail = kb(v);
-        }
-    }
-    (total, avail)
 }
 
 struct Group {
@@ -292,7 +214,7 @@ impl Alerts {
             while self.log.len() > 20 {
                 self.log.pop_front();
             }
-            notify(title, &body, urgent);
+            notify::desktop(title, &body, urgent);
             notify_hook(kind, &worktree, title, &body, urgent);
         }
     }
@@ -307,24 +229,6 @@ impl Alerts {
             e.seen = false;
         }
     }
-}
-
-fn notify(title: &str, body: &str, urgent: bool) {
-    let (t, b) = (title.to_string(), body.to_string());
-    thread::spawn(move || {
-        let _ = Command::new("notify-send")
-            .args([
-                "-a",
-                "wt-monitor",
-                "-u",
-                if urgent { "critical" } else { "normal" },
-                "-i",
-                "utilities-system-monitor",
-                &t,
-                &b,
-            ])
-            .status();
-    });
 }
 
 /// Pendências expiram depois disso (o agente pode ter sido fechado sem um Stop).
@@ -505,17 +409,25 @@ fn sampler(
     loop {
         let now = Instant::now();
         let dt = prev_t.map(|t| now.duration_since(t).as_secs_f64());
-        let pids: Vec<u32> = fs::read_dir("/proc")
+        let caps = platform::caps();
+        let procs: Vec<Proc> = platform::processes(&root)
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| e.file_name().to_str()?.parse().ok())
+            .filter_map(|p| {
+                let wt = worktree_of(&p.cwd, &root, &mut cache)?;
+                Some(Proc {
+                    pid: p.pid,
+                    wt,
+                    cmd: p.cmd,
+                    cpu_ns: p.cpu_ns,
+                    cpu: p.cpu_id.map(|c| c as u32),
+                    threads: p.threads,
+                    rss: p.rss,
+                    aff: p.aff,
+                    sched: p.sched,
+                })
+            })
             .collect();
-        let procs: Vec<Proc> = pids
-            .into_iter()
-            .filter_map(|p| proc_info(p, &root, &mut cache))
-            .collect();
-        let cpus = cpu_totals();
+        let cpus = platform::cpu_totals();
 
         let cores: Vec<f64> = cpus
             .iter()
@@ -530,14 +442,15 @@ fn sampler(
             })
             .collect();
 
-        let next_pids: HashMap<u32, u64> = procs.iter().map(|p| (p.pid, p.ticks)).collect();
-        let next_sched: HashMap<u32, (u64, u64)> = procs.iter().map(|p| (p.pid, p.sched)).collect();
+        let next_pids: HashMap<u32, u64> = procs.iter().map(|p| (p.pid, p.cpu_ns)).collect();
+        let next_sched: HashMap<u32, (u64, u64)> = procs
+            .iter()
+            .filter_map(|p| p.sched.map(|s| (p.pid, s)))
+            .collect();
         let mut groups: BTreeMap<PathBuf, Group> = BTreeMap::new();
         for p in procs {
             let pct = match (prev_pids.get(&p.pid), dt) {
-                (Some(&pt), Some(dt)) if dt > 0.0 => {
-                    100.0 * p.ticks.saturating_sub(pt) as f64 / TICK / dt
-                }
+                (Some(&pt), Some(dt)) => cpu_percent(p.cpu_ns.saturating_sub(pt), dt),
                 _ => 0.0,
             };
             let g = groups.entry(p.wt.clone()).or_insert_with(|| Group {
@@ -553,9 +466,9 @@ fn sampler(
                 d_wait: 0,
                 procs: vec![],
             });
-            if let Some(&(pr, pw)) = prev_sched.get(&p.pid) {
-                g.d_run += p.sched.0.saturating_sub(pr);
-                g.d_wait += p.sched.1.saturating_sub(pw);
+            if let (Some(&(pr, pw)), Some((run, wait))) = (prev_sched.get(&p.pid), p.sched) {
+                g.d_run += run.saturating_sub(pr);
+                g.d_wait += wait.saturating_sub(pw);
             }
             g.cpu += pct;
             g.rss += p.rss;
@@ -566,18 +479,25 @@ fn sampler(
                 g.claude = true;
             }
             if pct > 1.0 {
-                g.cores.insert(p.cpu);
+                if let Some(cpu) = p.cpu {
+                    g.cores.insert(cpu);
+                }
             }
-            g.aff.insert(p.aff.clone());
+            if let Some(aff) = &p.aff {
+                g.aff.insert(aff.clone());
+            }
             g.procs.push((p, pct));
         }
         let mut groups: Vec<(PathBuf, Group)> = groups.into_iter().collect();
         groups.sort_by(|a, b| b.1.cpu.partial_cmp(&a.1.cpu).unwrap());
 
         let dt_s = dt.unwrap_or(1.0);
-        let waits: Vec<sched::Wait> = groups
+        let waits: Vec<Option<sched::Wait>> = groups
             .iter()
-            .map(|(_, g)| sched::wait_stats(g.d_run, g.d_wait, dt_s))
+            .map(|(_, g)| {
+                caps.contention
+                    .then(|| sched::wait_stats(g.d_run, g.d_wait, dt_s))
+            })
             .collect();
         let pairs: Vec<(PathBuf, Vec<u32>)> = groups
             .iter()
@@ -585,9 +505,8 @@ fn sampler(
             .collect();
         control.enforce(&pairs);
 
-        let (mt, ma) = mem_info();
-        let load = fs::read_to_string("/proc/loadavg").unwrap_or_default();
-        let load: Vec<&str> = load.split_whitespace().take(3).collect();
+        let (mt, ma) = platform::memory();
+        let load = platform::load();
         let ts = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs_f64())
@@ -619,22 +538,24 @@ fn sampler(
                     ),
                 },
             );
-            alerts.check(
-                ts,
-                Rule {
-                    key: format!("wait:{key}"),
-                    kind: "wait",
-                    worktree: name.clone(),
-                    over: w.pct >= cfg.wait_pct && w.ready >= 0.3,
-                    hold: Duration::from_secs(cfg.wait_secs),
-                    urgent: false,
-                    title: "CPU disputada",
-                    body: format!(
-                        "{name}: {:.0}% do tempo pronto para rodar ficou na fila (≈{:.1} cores esperando)",
-                        w.pct, w.waiting
-                    ),
-                },
-            );
+            if let Some(w) = w {
+                alerts.check(
+                    ts,
+                    Rule {
+                        key: format!("wait:{key}"),
+                        kind: "wait",
+                        worktree: name.clone(),
+                        over: w.pct >= cfg.wait_pct && w.ready >= 0.3,
+                        hold: Duration::from_secs(cfg.wait_secs),
+                        urgent: false,
+                        title: "CPU disputada",
+                        body: format!(
+                            "{name}: {:.0}% do tempo pronto para rodar ficou na fila (≈{:.1} cores esperando)",
+                            w.pct, w.waiting
+                        ),
+                    },
+                );
+            }
             alerts.check(
                 ts,
                 Rule {
@@ -672,14 +593,25 @@ fn sampler(
         let mut j = String::new();
         let _ = write!(
             j,
-            "{{\"t\":{ts:.1},\"root\":\"{}\",\"mem\":{{\"total\":{mt},\"avail\":{ma}}},",
+            "{{\"platform\":\"{}\",\"caps\":{{\"placement\":{},\"contention\":{},\"psi\":{}}},\"t\":{ts:.1},\"root\":\"{}\",\"mem\":{{\"total\":{mt},\"avail\":{ma}}},",
+            platform::OS,
+            caps.placement,
+            caps.contention,
+            caps.psi,
             esc(&root.to_string_lossy())
         );
-        let _ = write!(j, "\"load\":[{}],", load.join(","));
+        let _ = write!(
+            j,
+            "\"load\":[{}],",
+            load.iter()
+                .map(|v| format!("{v:.2}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         let _ = write!(
             j,
             "\"psi\":{},\"control\":{},",
-            sched::psi_json(),
+            platform::psi_json(),
             control.head_json()
         );
         let _ = write!(
@@ -732,11 +664,15 @@ fn sampler(
             if gi > 0 {
                 j.push(',');
             }
+            let (wait, waiting) = match w {
+                Some(w) => (format!("{:.1}", w.pct), format!("{:.2}", w.waiting)),
+                None => ("null".to_string(), "null".to_string()),
+            };
             let _ = write!(
                 j,
-                "{{\"path\":\"{}\",\"name\":\"{}\",\"branch\":\"{}\",\"cpu\":{:.1},\"rss\":{},\"threads\":{},\"nproc\":{},\"claude\":{},\"wait\":{:.1},\"waiting\":{:.2},\"ctl\":{},\"cores_in_use\":[{}],\"aff\":[{}],\"procs\":[",
+                "{{\"path\":\"{}\",\"name\":\"{}\",\"branch\":\"{}\",\"cpu\":{:.1},\"rss\":{},\"threads\":{},\"nproc\":{},\"claude\":{},\"wait\":{},\"waiting\":{},\"ctl\":{},\"cores_in_use\":[{}],\"aff\":[{}],\"procs\":[",
                 esc(&path.to_string_lossy()), esc(&name), esc(&g.branch), g.cpu, g.rss, g.threads, g.nproc, g.claude,
-                w.pct, w.waiting, control.group_json(path),
+                wait, waiting, control.group_json(path),
                 g.cores.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(","),
                 g.aff.iter().map(|a| format!("\"{}\"", esc(a))).collect::<Vec<_>>().join(","),
             );
@@ -744,6 +680,7 @@ fn sampler(
                 if pi > 0 {
                     j.push(',');
                 }
+                let cpu = p.cpu.map_or_else(|| "null".to_string(), |c| c.to_string());
                 let _ = write!(
                     j,
                     "{{\"pid\":{},\"cmd\":\"{}\",\"pct\":{:.1},\"rss\":{},\"cpu\":{}}}",
@@ -751,7 +688,7 @@ fn sampler(
                     esc(&p.cmd),
                     pct,
                     p.rss,
-                    p.cpu
+                    cpu
                 );
             }
             j.push_str("]}");
@@ -905,7 +842,7 @@ fn handle_event(ctx: &Ctx, body: &str) {
         } else {
             preview.as_str()
         };
-        notify(&title, &markup_escape(plain), true);
+        notify::desktop(&title, &markup_escape(plain), true);
         notify_hook("ask", &name, &title, plain, true);
         return;
     }
@@ -932,7 +869,7 @@ fn handle_event(ctx: &Ctx, body: &str) {
         markup_escape(&preview)
     };
     let title = format!("✔ {name} terminou");
-    notify(&title, &body, false);
+    notify::desktop(&title, &body, false);
     let plain = if preview.is_empty() {
         "Tarefa concluída"
     } else {
@@ -1274,8 +1211,10 @@ fn main() {
     });
     let port: u16 = args.next().and_then(|p| p.parse().ok()).unwrap_or(8765);
 
-    // O mesmo segredo autoriza terminais e mudanças de prioridade.
-    let token = if terminals || control {
+    // O mesmo segredo autoriza terminais e mudanças de prioridade. No macOS não há controle:
+    // pedir só `--control` não pode criar um segredo nem liberar o editor.
+    let token_enabled = terminals || (control && cfg!(target_os = "linux"));
+    let token = if token_enabled {
         terms::load_or_create_token().unwrap_or_else(|e| {
             eprintln!("não foi possível ler/criar o token (~/.config/wt-monitor/token): {e}");
             std::process::exit(1);
@@ -1358,6 +1297,13 @@ mod tests {
     #[test]
     fn json_escape() {
         assert_eq!(esc("a\"b\\c\nd"), "a\\\"b\\\\c\\u000ad");
+    }
+
+    #[test]
+    fn cpu_percent_uses_nanoseconds_over_wall_time() {
+        assert!((cpu_percent(500_000_000, 1.0) - 50.0).abs() < 1e-9);
+        assert!((cpu_percent(1_000_000_000, 0.5) - 200.0).abs() < 1e-9);
+        assert_eq!(cpu_percent(500_000_000, 0.0), 0.0);
     }
 
     #[test]

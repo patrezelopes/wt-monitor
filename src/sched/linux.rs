@@ -1,5 +1,4 @@
-//! Contenção de CPU (PSI e tempo na fila de execução) e prioridade por worktree via cgroup v2.
-//! A medição é só leitura e está sempre ligada; o controle é opt-in (`--control`). Veja docs/architecture.md.
+//! Prioridade por worktree via cgroup v2. Exclusivo do Linux. Veja docs/architecture.md.
 
 use crate::{esc, pct_decode, qparam, respond, terms, Ctx};
 use std::collections::{HashMap, HashSet};
@@ -16,81 +15,6 @@ pub const FOCUS_WEIGHT: u32 = 1000;
 pub const BACKGROUND_WEIGHT: u32 = 20;
 const GIB: u64 = 1 << 30;
 const MAX_GIB: u64 = 1024;
-/// Abaixo disto de tempo pronto-para-rodar por amostra, o percentual de espera não significa nada.
-const MIN_READY_NS: u64 = 20_000_000;
-
-// ---------- medição ----------
-
-/// Média de 10 s da linha `some` ou `full` de um arquivo PSI (`/proc/pressure/*`).
-pub fn psi_avg10(text: &str, kind: &str) -> Option<f64> {
-    text.lines().find_map(|l| {
-        let rest = l.strip_prefix(kind)?.trim_start();
-        rest.split_whitespace()
-            .find_map(|f| f.strip_prefix("avg10=")?.parse().ok())
-    })
-}
-
-/// Pressão do sistema (percentual do tempo em que alguma tarefa esperou). `None` sem suporte no kernel.
-pub fn psi_json() -> String {
-    let read = |f: &str, kind: &str| {
-        fs::read_to_string(format!("/proc/pressure/{f}"))
-            .ok()
-            .and_then(|t| psi_avg10(&t, kind))
-    };
-    let num = |v: Option<f64>| v.map_or("null".to_string(), |x| format!("{x:.2}"));
-    format!(
-        "{{\"cpu\":{},\"mem\":{},\"memfull\":{}}}",
-        num(read("cpu", "some")),
-        num(read("memory", "some")),
-        num(read("memory", "full"))
-    )
-}
-
-/// `/proc/<pid>/schedstat`: nanossegundos executando e esperando na fila.
-pub fn parse_schedstat(s: &str) -> Option<(u64, u64)> {
-    let mut it = s.split_whitespace();
-    Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
-}
-
-/// (executando, esperando) em ns, somando as threads do processo (o arquivo do pid só conta a thread principal).
-pub fn proc_sched(pid: u32) -> Option<(u64, u64)> {
-    let tasks = fs::read_dir(format!("/proc/{pid}/task")).ok()?;
-    let (mut run, mut wait) = (0u64, 0u64);
-    for t in tasks.flatten().take(256) {
-        if let Some((r, w)) = fs::read_to_string(t.path().join("schedstat"))
-            .ok()
-            .and_then(|s| parse_schedstat(&s))
-        {
-            run += r;
-            wait += w;
-        }
-    }
-    Some((run, wait))
-}
-
-pub struct Wait {
-    /// Parte do tempo pronto-para-rodar que foi gasta esperando por um core.
-    pub pct: f64,
-    /// Quantos cores de trabalho ficaram esperando, em média.
-    pub waiting: f64,
-    /// Quantos cores de trabalho estavam prontos (rodando + esperando), em média.
-    pub ready: f64,
-}
-
-pub fn wait_stats(d_run: u64, d_wait: u64, dt: f64) -> Wait {
-    let ready_ns = d_run + d_wait;
-    let per = |ns: u64| if dt > 0.0 { ns as f64 / 1e9 / dt } else { 0.0 };
-    Wait {
-        pct: if ready_ns >= MIN_READY_NS {
-            100.0 * d_wait as f64 / ready_ns as f64
-        } else {
-            0.0
-        },
-        waiting: per(d_wait),
-        ready: per(ready_ns),
-    }
-}
-
 // ---------- controle ----------
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -612,33 +536,6 @@ pub fn route(
 mod tests {
     use super::*;
     use std::process::{Child, Command, Stdio};
-
-    #[test]
-    fn psi_lines_are_parsed() {
-        let t = "some avg10=14.25 avg60=9.00 avg300=3.10 total=123\nfull avg10=0.50 avg60=0.10 avg300=0.00 total=9\n";
-        assert_eq!(psi_avg10(t, "some"), Some(14.25));
-        assert_eq!(psi_avg10(t, "full"), Some(0.5));
-        assert_eq!(psi_avg10("", "some"), None);
-        assert_eq!(psi_avg10("some avg60=1.0", "some"), None);
-    }
-
-    #[test]
-    fn schedstat_is_parsed() {
-        assert_eq!(parse_schedstat("1500 700 12\n"), Some((1500, 700)));
-        assert_eq!(parse_schedstat("x y"), None);
-        assert_eq!(parse_schedstat(""), None);
-    }
-
-    #[test]
-    fn wait_share_ignores_noise() {
-        // 0,6 s rodando e 0,4 s esperando numa janela de 1 s
-        let w = wait_stats(600_000_000, 400_000_000, 1.0);
-        assert!((w.pct - 40.0).abs() < 1e-9 && (w.waiting - 0.4).abs() < 1e-9);
-        assert!((w.ready - 1.0).abs() < 1e-9);
-        // quase nada pronto para rodar: não vale alarmar
-        assert_eq!(wait_stats(1_000_000, 5_000_000, 1.0).pct, 0.0);
-        assert_eq!(wait_stats(0, 0, 0.0).waiting, 0.0);
-    }
 
     #[test]
     fn levels_and_limits_are_validated() {

@@ -312,7 +312,7 @@ function demoData() {
     };
   }).sort((a, b) => b.cpu - a.cpu);
   return {
-    t: now / 1000, root: DEMO_ROOT, cores: Array.from({ length: 16 }, (_, c) => Math.max(2, 45 + 40 * Math.sin(t / 3 + c))),
+    t: now / 1000, platform: 'linux', caps: { placement: true, contention: true, psi: true }, root: DEMO_ROOT, cores: Array.from({ length: 16 }, (_, c) => Math.max(2, 45 + 40 * Math.sin(t / 3 + c))),
     mem: { total: 32e9, avail: 14e9 }, load: [3.2, 2.7, 2.1], groups,
     psi: { cpu: 18 + 6 * Math.sin(t / 2), mem: 1.4, memfull: 0 }, control: { enabled: true, supported: true, reason: '', mem_low: true, focus: DCTL.focus },
     cfg: { cpu_pct: 300, cpu_secs: 20, mem_bytes: 4e9, sys_pct: 90, wait_pct: 30 },
@@ -541,7 +541,8 @@ function setPin(btn, on, name) {
 const fmtN = g => { const c = g.cpu / 100; return c < 0.05 ? '0' : c < 10 ? c.toFixed(1) : c.toFixed(0); };
 const fmtPct = g => `${(g.cpu / data.cores.length).toFixed(0)}%`;
 const cpuTip = g => `${fmtN(g)} de ${data.cores.length} cores em uso · 100% = todos os cores (cada core = ${(100 / data.cores.length).toFixed(1)}%)`;
-const starved = g => data && g.wait >= data.cfg.wait_pct && g.waiting >= 0.3;
+const capsOf = d => (d && d.caps) || { placement: true, contention: true, psi: true };
+const starved = g => data && typeof g.wait === 'number' && typeof g.waiting === 'number' && g.wait >= data.cfg.wait_pct && g.waiting >= 0.3;
 const queueLine = g => g.nproc && typeof g.wait === 'number' ? `<div class="qwait${starved(g) ? ' bad' : ''}" title="Parte do tempo pronto para rodar que este worktree passou esperando por um core">fila ${g.wait.toFixed(0)}%</div>` : '';
 const PRIO = { alta: ['↑ alta', 'up'], baixa: ['↓ baixa', 'down'], foco: ['◎ foco', 'up'], fundo: ['↓ fundo', 'down'] };
 function prioTag(g) {
@@ -784,8 +785,11 @@ function activityTab(r) {
 function overviewTab(r) {
   const g = r.g, c = r.st === 'hot' ? 'var(--hot)' : 'var(--work)';
   const card = (l, v, extra = '') => `<div class="card"><div class="faint" style="font-size:12.5px">${l}</div><div style="font-size:22px;font-weight:600;letter-spacing:-.02em;margin-top:4px">${v}</div>${extra}</div>`;
-  return `<div class="grid2">${card('CPU', fmtPct(g), `<div class="faint" style="font-size:12px;margin-top:4px">${fmtN(g)} de ${data.cores.length} cores</div>` + spark(hist[g.path] || [], 240, 32, c, Math.max(100, ...(hist[g.path] || [0]))))}${card('Memória', fmtB(g.rss), spark(memHist[g.path] || [], 240, 32, 'var(--muted)', Math.max(1e8, ...(memHist[g.path] || [0]))))}${card('Fila de CPU', typeof g.wait === 'number' ? g.wait.toFixed(0) + '%' : '—', `<div class="faint" style="font-size:12px;margin-top:4px">${typeof g.waiting === 'number' ? '≈' + g.waiting.toFixed(1) + ' cores esperando' : ''}</div>`)}${card('Processos', g.nproc + ' · ' + g.threads + ' threads')}</div>
-    <div class="muted" style="font-size:13px">Afinidade: <span class="mono">${esc(g.aff.join(' | ') || '—')}</span> · cores ativos: <span class="mono">${g.cores_in_use.join(', ') || '—'}</span></div>`;
+  const caps = capsOf(data), queue = typeof g.wait === 'number';
+  const queueCard = card('Fila de CPU', queue ? g.wait.toFixed(0) + '%' : '—', `<div class="faint" style="font-size:12px;margin-top:4px">${queue ? '≈' + g.waiting.toFixed(1) + ' cores esperando' : 'sem medição de fila neste sistema'}</div>`);
+  const placement = caps.placement ? `<div class="muted" style="font-size:13px">Afinidade: <span class="mono">${esc(g.aff.join(' | ') || '—')}</span> · cores ativos: <span class="mono">${g.cores_in_use.join(', ') || '—'}</span></div>` : '<div class="muted" style="font-size:13px">Afinidade e último núcleo não são expostos por este sistema.</div>';
+  return `<div class="grid2">${card('CPU', fmtPct(g), `<div class="faint" style="font-size:12px;margin-top:4px">${fmtN(g)} de ${data.cores.length} cores</div>` + spark(hist[g.path] || [], 240, 32, c, Math.max(100, ...(hist[g.path] || [0]))))}${card('Memória', fmtB(g.rss), spark(memHist[g.path] || [], 240, 32, 'var(--muted)', Math.max(1e8, ...(memHist[g.path] || [0]))))}${queueCard}${card('Processos', g.nproc + ' · ' + g.threads + ' threads')}</div>
+    ${placement}`;
 }
 function prioTab(r) {
   const g = r.g, c = g.ctl, ctl = data.control;
@@ -810,7 +814,7 @@ function prioTab(r) {
 }
 function procsTab(r) {
   const g = r.g;
-  return g.procs.length ? `<table>${g.procs.map(p => `<tr><td class="n mono">${p.pid}</td><td class="c mono" title="${esc(p.cmd)}">${esc(p.cmd)}</td><td class="n">${p.pct.toFixed(0)}%</td><td class="n">${fmtB(p.rss)}</td><td class="n mono">c${p.cpu}</td></tr>`).join('')}</table>` : '<div class="empty">Nenhum processo ativo neste worktree.</div>';
+  return g.procs.length ? `<table>${g.procs.map(p => `<tr><td class="n mono">${p.pid}</td><td class="c mono" title="${esc(p.cmd)}">${esc(p.cmd)}</td><td class="n">${p.pct.toFixed(0)}%</td><td class="n">${fmtB(p.rss)}</td>${typeof p.cpu === 'number' ? `<td class="n mono">c${p.cpu}</td>` : ''}</tr>`).join('')}</table>` : '<div class="empty">Nenhum processo ativo neste worktree.</div>';
 }
 function renderDrawer() {
   if (!drawerPath || !data) return;
@@ -866,10 +870,10 @@ function render(d) {
       kpi('Agentes ativos', total, '', `${mains} principais · ${total - mains} subagentes`, kHist.agents, 'var(--work)') +
       kpi('CPU', cpuAvg.toFixed(0), `% de ${n} cores`, top ? `maior uso: ${esc(top.name)}` : '—', kHist.cpu, 'var(--muted)') +
       kpi('Memória', (usedMem / 1e9).toFixed(1), `de ${(d.mem.total / 1e9).toFixed(0)} GB`, `${fmtB(d.mem.avail)} livres`, kHist.mem, 'var(--muted)', usedPct.toFixed(0) + '%') +
-      kpi('Pressão de CPU', d.psi && d.psi.cpu != null ? d.psi.cpu.toFixed(0) : '—', '%', d.psi && d.psi.cpu != null ? `tempo com tarefas na fila · memória ${d.psi.mem.toFixed(0)}%` : 'sem PSI neste kernel', kHist.psi, d.psi && d.psi.cpu >= 25 ? 'var(--wait)' : 'var(--muted)') +
+      kpi('Pressão de CPU', d.psi && d.psi.cpu != null ? d.psi.cpu.toFixed(0) : '—', '%', d.psi && d.psi.cpu != null ? `tempo com tarefas na fila · memória ${d.psi.mem.toFixed(0)}%` : 'PSI indisponível neste sistema', kHist.psi, d.psi && d.psi.cpu >= 25 ? 'var(--wait)' : 'var(--muted)') +
       kpi('Tarefas hoje', today, '', d.events[0] ? `última ${ago(d.events[0].t)}` : 'nenhuma ainda', kHist.tasks, 'var(--work)'));
     setHTML($('events'), d.events.length ? d.events.slice(0, 5).map(e => `<div class="li"><div class="h"><b style="font-weight:500">${esc(e.name)}</b><span class="faint">${ago(e.t)}</span></div><p>${esc(plain(e.msg).slice(0, 160) || 'Tarefa concluída')}</p></div>`).join('') : '<div class="li faint">aguardando a conclusão de uma tarefa…</div>');
-    $('thr').textContent = `· CPU ≥ ${(d.cfg.cpu_pct / n).toFixed(0)}% · mem ≥ ${(d.cfg.mem_bytes / 1e9).toFixed(1)} GB · fila ≥ ${d.cfg.wait_pct}%`;
+    $('thr').textContent = `· CPU ≥ ${(d.cfg.cpu_pct / n).toFixed(0)}% · mem ≥ ${(d.cfg.mem_bytes / 1e9).toFixed(1)} GB${capsOf(d).contention ? ` · fila ≥ ${d.cfg.wait_pct}%` : ''}`;
     setHTML($('alerts'), d.alerts.length ? d.alerts.map(a => `<div class="li" style="display:flex;gap:10px"><span class="dot" style="background:var(--hot);margin-top:7px"></span><div><div style="font-weight:500">${esc(a.msg)}</div><div class="faint">${clock(a.t)}</div></div></div>`).join('') : '<div class="li faint">nenhum alerta disparado</div>');
     setHTML($('cores'), d.cores.map((u, i) => `<i title="core ${i}: ${u.toFixed(0)}%" style="background:color-mix(in srgb,${u > 85 ? 'var(--hot)' : u > 60 ? 'var(--wait)' : 'var(--work)'} ${Math.max(12, Math.round(u))}%,var(--border))"></i>`).join(''));
     sync($('rows'), shown, makeRow, updateRow);
