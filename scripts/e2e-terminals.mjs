@@ -2,7 +2,7 @@
 // Teste de ponta a ponta dos terminais: sobe o binário de verdade e fala HTTP/WebSocket com ele.
 // Uso: node scripts/e2e-terminals.mjs   (precisa de `cargo build --release` e Node 22+)
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,9 +17,10 @@ const home = join(tmp, 'home');
 mkdirSync(home); // HOME vazio: nenhum rc do usuário interfere no shell de teste
 
 const tokenFile = join(tmp, 'token'); // hermético: nunca toca o token real do usuário
+const shell = process.platform === 'darwin' && existsSync('/bin/zsh') ? '/bin/zsh' : '/bin/bash';
 const servers = [];
 function start(port, ...flags) {
-  const p = spawn(BIN, [root, String(port), ...flags], { env: { ...process.env, HOME: home, SHELL: '/bin/bash', PS1: '', WT_TERMINALS: '', WT_TOKEN_FILE: tokenFile }, stdio: 'ignore' });
+  const p = spawn(BIN, [root, String(port), ...flags], { env: { ...process.env, HOME: home, SHELL: shell, PS1: '', PROMPT: '', WT_TERMINALS: '', WT_TOKEN_FILE: tokenFile }, stdio: 'ignore' });
   servers.push(p);
   return p;
 }

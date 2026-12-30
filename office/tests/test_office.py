@@ -2,6 +2,7 @@ import http.client
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -179,6 +180,7 @@ class Unidades(unittest.TestCase):
             log.update()
             self.assertEqual([e["text"] for e in log.events], ["real"])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "open_sessions lê /proc; o Office ainda é Linux-only")
     def test_conversa_aberta_agora(self):
         with tempfile.TemporaryDirectory() as d:
             reg = Path(d) / "sessions"

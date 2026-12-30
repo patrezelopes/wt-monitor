@@ -3,14 +3,20 @@
 // Sobe o servidor com --terminals, abre a interface, cria terminais, digita, recarrega e confere o resultado.
 // Uso: node scripts/e2e-browser.mjs   (precisa de `cargo build --release`, Node 22+ e Chrome/Chromium)
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const BIN = new URL('../target/release/wt-monitor', import.meta.url).pathname;
 const which = n => { try { return execFileSync('which', [n], { encoding: 'utf8' }).trim(); } catch { return ''; } };
-const CHROME = ['google-chrome', 'chromium', 'chromium-browser'].map(which).find(Boolean);
-if (!CHROME) { console.log('Chrome/Chromium não encontrado: teste de navegador ignorado'); process.exit(0); }
+const CHROME = process.env.CHROME
+  || ['google-chrome', 'chromium', 'chromium-browser'].map(which).find(Boolean)
+  || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'].find(p => existsSync(p));
+if (!CHROME) {
+  if (process.env.CI) { console.error('Chrome/Chromium não encontrado na CI: o teste de navegador não pode ser pulado'); process.exit(1); }
+  console.log('Chrome/Chromium não encontrado: teste de navegador ignorado'); process.exit(0);
+}
+const shell = process.platform === 'darwin' && existsSync('/bin/zsh') ? '/bin/zsh' : '/bin/bash';
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wt-browser-')));
 const root = join(tmp, 'projects'), wt = join(root, 'acme', 'api'), home = join(tmp, 'home');
@@ -43,7 +49,7 @@ async function until(fn, ms = 6000) { const t = Date.now(); while (Date.now() - 
 const bufferOf = id => `(()=>{const t=TERM.panes.get(${id}).xterm;let s='';for(let i=0;i<t.buffer.active.length;i++)s+=t.buffer.active.getLine(i).translateToString(true)+'\\n';return s})()`;
 
 try {
-  procs.push(spawn(BIN, [root, String(PORT), '--terminals', '--control'], { env: { ...process.env, HOME: home, SHELL: '/bin/bash', PS1: '', WT_TOKEN_FILE: tokenFile }, stdio: 'ignore' }));
+  procs.push(spawn(BIN, [root, String(PORT), '--terminals', '--control'], { env: { ...process.env, HOME: home, SHELL: shell, PS1: '', PROMPT: '', WT_TOKEN_FILE: tokenFile }, stdio: 'ignore' }));
   // um processo com cwd no worktree faz o worktree aparecer na lista do painel
   procs.push(spawn('sleep', ['600'], { cwd: wt, stdio: 'ignore' }));
   procs.push(spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', `--remote-debugging-port=${DBG}`, `--user-data-dir=${join(tmp, 'chrome')}`, '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' }));
@@ -90,8 +96,11 @@ try {
   ok(!(await c.eval(`${bufferOf(id1)}.includes('^C')`)), 'o ^C não foi enviado ao shell');
   await ctrlC(true);
   ok(await c.until(`TERM.panes.get(${id1}).flash.startsWith('nada selecionado')`), 'Ctrl+Shift+C sem seleção avisa em vez de enviar teclas');
+  await c.eval(`TERM.panes.get(${id1}).xterm.input('sleep 30\\r')`);
+  await sleep(250);
   await ctrlC();
-  ok(await c.until(`${bufferOf(id1)}.includes('^C')`), 'Ctrl+C sem seleção continua interrompendo (^C)');
+  await c.eval(`TERM.panes.get(${id1}).xterm.input('echo interrompido-$((3*9))\\r')`);
+  ok(await c.until(`${bufferOf(id1)}.includes('interrompido-27')`), 'Ctrl+C sem seleção continua interrompendo o comando (sem depender do eco do shell)');
   await c.eval(`document.querySelector('.tpane[data-id="${id1}"] .tcopy').click()`);
   ok(await c.until(`TERM.panes.get(${id1}).flash === 'terminal copiado'`), 'o botão Copiar sem seleção copia o terminal inteiro');
   ok(await c.eval(`TERM.panes.get(${id1}).xterm.cols > 20`), 'o terminal foi ajustado ao tamanho do painel', String(await c.eval(`TERM.panes.get(${id1}).xterm.cols`)));
@@ -122,6 +131,12 @@ try {
   const sleepPid = procs[1].pid, cgOf = pid => { try { return readFileSync(`/proc/${pid}/cgroup`, 'utf8'); } catch { return ''; } };
   await c.eval(`document.querySelector('[data-mode="sober"]').click()`);
   ok(await c.until(`data && data.groups.length === 1 && data.control && data.control.enabled`), 'o painel recebe o estado do controle e do worktree');
+  if (await c.eval(`data.platform === 'macos'`)) {
+    ok(await c.until(`data.caps.psi === false && data.psi === null && data.groups[0].wait === null && data.groups[0].waiting === null`), 'no macOS os sensores ausentes chegam como null e capabilities explícitas');
+    await c.eval(`openDrawer(data.groups[0].path, null); tab = 'overview'; renderDrawer()`);
+    ok(await c.until(`document.getElementById('dbody').textContent.includes('sem medição de fila') && document.getElementById('dbody').textContent.includes('não são expostos por este sistema')`), 'a interface explica a ausência em vez de mostrar 0% ou uma afinidade vazia');
+    await c.eval(`closeDrawer()`);
+  }
   if (await c.eval(`data.control.supported`)) {
     await c.eval(`openDrawer(data.groups[0].path, null); tab = 'prio'; renderDrawer()`);
     ok(await c.until(`!!document.querySelector('[data-cpu="baixa"]')`), 'a aba Prioridade aparece com os botões de nível');
@@ -135,6 +150,10 @@ try {
     await c.eval(`document.querySelector('[data-cpu="normal"]').click(); document.querySelector('[data-high="0"]').click()`);
     ok(await c.until(`data.groups[0].ctl.cpu === 'normal' && data.groups[0].ctl.high === 0`), 'voltar a "Normal" e "Sem limite" limpa tudo');
     ok(await until(() => cgOf(sleepPid) === origin), 'o processo volta ao cgroup de origem', cgOf(sleepPid));
+  } else {
+    await c.eval(`openDrawer(data.groups[0].path, null); tab = 'prio'; renderDrawer()`);
+    ok(await c.until(`!!document.querySelector('#dbody .tnote') && !document.querySelector('#dbody [data-cpu]')`), 'quando o controle não é suportado, a aba explica o motivo sem mostrar botões inúteis');
+    await c.eval(`closeDrawer()`);
   }
 
   // 4) texto das conversas: markdown e tags viram HTML legível, e conteúdo malicioso nunca vira HTML

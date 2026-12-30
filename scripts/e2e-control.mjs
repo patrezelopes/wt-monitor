@@ -38,9 +38,20 @@ try {
   await until(async () => (await api()).groups.length === 2);
   const d = await api();
   ok(d.control && d.control.enabled === true, 'o painel informa que o controle está ligado');
-  ok(typeof d.psi === 'object' && 'cpu' in d.psi && 'mem' in d.psi, 'a pressão do sistema (PSI) vem no /api');
   const g0 = d.groups.find(g => g.path === wtPath);
-  ok(g0 && typeof g0.wait === 'number' && typeof g0.waiting === 'number', 'cada worktree traz a espera por CPU (wait, waiting)');
+  if (d.platform === 'macos') {
+    ok(d.caps && d.caps.psi === false && d.psi === null, 'no macOS a falta de PSI vem como null, não como zero');
+    ok(g0 && g0.wait === null && g0.waiting === null && d.caps.contention === false, 'no macOS não há fila medida nem alerta de CPU disputada');
+    const info = await (await fetch(`${base}/api/control`, { headers: { 'X-WT': '1', 'X-WT-Token': T() } })).json();
+    ok(info.enabled && info.auth && !info.supported, 'no macOS o controle pedido existe na API, mas não é suportado');
+    ok((await post('/api/control', `path=${encodeURIComponent(wt)}&cpu=baixa`, 'x'.repeat(64))).status === 403, 'no macOS a autorização continua sendo exigida antes de dizer que não há suporte');
+    ok((await post('/api/control', `path=${encodeURIComponent(wt)}&cpu=baixa`)).status === 503, 'no macOS um pedido autenticado de prioridade é recusado sem tocar no sistema');
+  } else {
+    if (d.caps.psi) ok(typeof d.psi === 'object' && 'cpu' in d.psi && 'mem' in d.psi, 'a pressão do sistema (PSI) vem no /api');
+    else ok(d.psi === null, 'sem PSI no kernel, o campo vem null em vez de um objeto de zeros');
+    if (d.caps.contention) ok(g0 && typeof g0.wait === 'number' && typeof g0.waiting === 'number', 'cada worktree traz a espera por CPU (wait, waiting)');
+    else ok(g0 && g0.wait === null && g0.waiting === null, 'sem schedstat, a fila vem null em vez de zero');
+  }
   if (!d.control.supported) { console.log(`controle indisponível neste sistema (${d.control.reason}): testes de cgroup ignorados`); }
   else {
     const origin1 = cgOf(p1.pid);
