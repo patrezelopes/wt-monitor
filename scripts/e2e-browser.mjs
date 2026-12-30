@@ -48,7 +48,7 @@ try {
   procs.push(spawn('sleep', ['600'], { cwd: wt, stdio: 'ignore' }));
   procs.push(spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', `--remote-debugging-port=${DBG}`, `--user-data-dir=${join(tmp, 'chrome')}`, '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' }));
   let target;
-  for (let i = 0; i < 60 && !target; i++) { try { target = await (await fetch(`http://127.0.0.1:${DBG}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(200); } }
+  for (let i = 0; i < 200 && !target; i++) { try { target = await (await fetch(`http://127.0.0.1:${DBG}/json/new?about:blank`, { method: 'PUT' })).json(); } catch { await sleep(200); } }
   const c = new CDP(target.webSocketDebuggerUrl);
   await c.open;
   await c.send('Runtime.enable'); await c.send('Log.enable'); await c.send('Page.enable');
