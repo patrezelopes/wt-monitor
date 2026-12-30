@@ -8,6 +8,8 @@ One screen for all your Claude Code agents, across every account and repository:
 
 It is a separate service from the wt-monitor dashboard, in `office/`. It needs Python 3.9 or newer and git, with nothing else to install. On its own it is **read-only**. Terminals, machine data, priority and the editor come from the wt-monitor on the same machine, which also decides who may act. Neither makes requests to the outside.
 
+The Office is currently **Linux-only**: its live-session detection reads `/proc`, and service installation uses systemd.
+
 ## Use it
 
 ```bash

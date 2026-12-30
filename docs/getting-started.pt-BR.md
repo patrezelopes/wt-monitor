@@ -26,7 +26,9 @@ Para o wt-monitor, `make run` e depois <http://127.0.0.1:8765/?demo>.
 
 ## 2. Instale
 
-Você precisa de **Linux** com systemd, **git**, **Rust** (`cargo`), **Python 3.9+** e do [Claude Code](https://claude.com/claude-code). Para as notificações na área de trabalho, `notify-send` (pacote `libnotify-bin`).
+A instalação completa abaixo (os dois painéis, como serviços) é para **Linux** com systemd. É preciso **git**, uma ferramenta Rust (`cargo`), **Python 3.9+** e o [Claude Code](https://claude.com/claude-code). Para as notificações na área de trabalho, `notify-send` (pacote `libnotify-bin`).
+
+**macOS:** por enquanto só o wt-monitor principal é suportado. Rode `make run TERMINALS=1` (ou apenas `make run`) e depois `make open-terminals`; as notificações usam o `osascript` do sistema. O Escritório, `make install` e `make office-install` são exclusivos do Linux. Controle de prioridade e os sensores de fila/PSI não existem no macOS, e o painel explica isso.
 
 ```bash
 make install ROOT=~/dev   # wt-monitor; ROOT é a pasta onde ficam os seus repositórios

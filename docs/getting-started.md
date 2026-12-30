@@ -26,7 +26,9 @@ For wt-monitor, `make run` and then <http://127.0.0.1:8765/?demo>.
 
 ## 2. Install
 
-You need **Linux** with systemd, **git**, a **Rust** toolchain (`cargo`), **Python 3.9+** and [Claude Code](https://claude.com/claude-code). For desktop notifications, `notify-send` (package `libnotify-bin`).
+The full installation below (both panels, installed as services) is for **Linux** with systemd. It needs **git**, a **Rust** toolchain (`cargo`), **Python 3.9+** and [Claude Code](https://claude.com/claude-code). For desktop notifications, `notify-send` (package `libnotify-bin`).
+
+**macOS:** only the core wt-monitor is supported for now. Run `make run TERMINALS=1` (or just `make run`), then `make open-terminals`; notifications use the built-in `osascript`. The Office, `make install` and `make office-install` are Linux-only. Priority control and the queue/PSI sensors are unavailable on macOS and the panel says so.
 
 ```bash
 make install ROOT=~/dev   # wt-monitor; ROOT is the folder that holds your repositories

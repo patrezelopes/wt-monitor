@@ -8,6 +8,8 @@ Uma tela para todos os seus agentes do Claude Code, de todas as contas e reposit
 
 É um serviço separado do painel wt-monitor, em `office/`. Precisa de Python 3.9 ou mais novo e git, sem mais nada para instalar. Sozinho ele **só lê**. Terminais, dados da máquina, prioridade e editor vêm do wt-monitor desta máquina, que também decide quem pode agir. Nenhum dos dois faz requisições para fora.
 
+O Escritório é, por enquanto, **exclusivo do Linux**: a detecção de sessões abertas lê `/proc`, e a instalação como serviço usa systemd.
+
 ## Usar
 
 ```bash

@@ -6,9 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **macOS support for the core dashboard.** Native `libproc`/Mach/`sysctl` sampling, POSIX terminals with per-OS constants, desktop notifications through `osascript`, editor discovery and a macOS CI job. API/UI now expose `platform` and capabilities; queue wait, PSI, affinity and last core are `null`/empty on macOS and the priority control reports itself unavailable.
+
 ### Changed
 
 - Office: the **wt-monitor** button carries the permission along, so a browser allowed to act in the Office no longer needs `make open-terminals` for the dashboard.
+- The sampler and scheduler are split by platform: Linux keeps `/proc` and cgroup v2; macOS never touches cgroupfs. The single HTML still passes syntax checks on both systems, and the test that reads `/proc` in the Office is skipped outside Linux (the Office remains Linux-only).
 
 ### Documentation
 
