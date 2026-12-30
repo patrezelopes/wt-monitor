@@ -19,6 +19,15 @@ fn search_dirs() -> Vec<PathBuf> {
     dirs.push(PathBuf::from(format!("{home}/.local/bin")));
     dirs.push(PathBuf::from("/usr/local/bin"));
     dirs.push(PathBuf::from("/snap/bin"));
+    if cfg!(target_os = "macos") {
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from(
+            "/Applications/Visual Studio Code.app/Contents/Resources/app/bin",
+        ));
+        dirs.push(PathBuf::from(
+            "/Applications/Cursor.app/Contents/Resources/app/bin",
+        ));
+    }
     dirs
 }
 
