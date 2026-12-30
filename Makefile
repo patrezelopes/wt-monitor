@@ -3,6 +3,12 @@
 # rustup installs cargo in ~/.cargo/bin, which non-login shells often don't have on PATH
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
+UNAME_S  := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+OPEN     := open
+else
+OPEN     := xdg-open
+endif
 ROOT     ?= $(HOME)/dev
 PORT     ?= 8765
 PREFIX   ?= $(HOME)/.local
@@ -21,7 +27,7 @@ INSTALL_FLAGS     = $(if $(INSTALL_TERMINALS), --terminals)$(if $(INSTALL_CONTRO
 
 .DEFAULT_GOAL := help
 .PHONY: help build run open open-terminals open-control test fmt fmt-check lint js-check check e2e \
-        install uninstall restart status logs linger \
+        install uninstall restart status logs linger linux-only \
         hooks hooks-uninstall hook-test screenshots clean \
         office office-open office-demo office-test office-e2e office-install office-uninstall office-screenshots
 
@@ -38,12 +44,12 @@ run: ## Run in the foreground on ROOT/PORT (TERMINALS=1 / CONTROL=1 enable the o
 	cargo run --release -- $(ROOT) $(PORT)$(FLAGS)
 
 open: ## Open the dashboard in the default browser
-	xdg-open http://127.0.0.1:$(PORT)
+	$(OPEN) http://127.0.0.1:$(PORT)
 
 open-terminals: build ## Open the dashboard with the one-time terminal token in the link
-	xdg-open "http://127.0.0.1:$(PORT)/#token=$$(target/release/wt-monitor --print-token)"
+	$(OPEN) "http://127.0.0.1:$(PORT)/#token=$$(target/release/wt-monitor --print-token)"
 
-open-control: open-terminals ## Same link as open-terminals: the priority controls use the same token
+open-control: linux-only open-terminals ## Linux. Same link as open-terminals: the priority controls use the same token
 
 # ---- quality ----------------------------------------------------------------
 
@@ -69,38 +75,18 @@ e2e: build ## End-to-end tests: terminals, priority control (real cgroups) and a
 	node scripts/e2e-control.mjs
 	node scripts/e2e-browser.mjs
 
-# ---- systemd user service ---------------------------------------------------
+# ---- user service: systemd on Linux, launchd on macOS ------------------------
 
-install: build ## Build, install and enable+start the user service (terminals+control ON; TERMINALS= CONTROL= to turn off)
-	install -d $(BIN) $(UNIT_DIR)
-	install -m755 target/release/wt-monitor $(BIN)/wt-monitor.new
-	mv $(BIN)/wt-monitor.new $(BIN)/wt-monitor
-	sed -e 's|@BIN@|$(BIN)|' -e 's|@ROOT@|$(ROOT)|' -e 's|@PORT@|$(PORT)|' -e 's|@FLAGS@|$(INSTALL_FLAGS)|' contrib/$(SERVICE).in > $(UNIT_DIR)/$(SERVICE)
-	systemctl --user daemon-reload
-	systemctl --user enable $(SERVICE)
-	systemctl --user restart $(SERVICE)
-	@echo "wt-monitor running at http://127.0.0.1:$(PORT) (watching $(ROOT))"
-	@echo "Agent notifications: make hooks   |   start before login: make linger"
-	@if [ -n "$(INSTALL_TERMINALS)$(INSTALL_CONTROL)" ]; then echo "Opt-in features ENABLED:$(INSTALL_FLAGS). Open once with: make open-terminals (the token is shared)"; fi
-	@if [ -n "$(INSTALL_CONTROL)" ]; then echo "Priority control is ON: restarting the service resets every priority to normal."; fi
-	@echo "To install without them: make install TERMINALS= CONTROL="
+linux-only:
+	@test "$(UNAME_S)" = Linux || { echo "Este alvo é exclusivo do Linux."; exit 1; }
 
-uninstall: ## Stop and remove the service and binary (hooks: make hooks-uninstall)
-	-systemctl --user disable --now $(SERVICE)
-	rm -f $(UNIT_DIR)/$(SERVICE) $(BIN)/wt-monitor
-	systemctl --user daemon-reload
-	@echo "Removed. The Claude Code hook is separate: make hooks-uninstall"
+ifeq ($(UNAME_S),Darwin)
+include contrib/macos.mk
+else
+include contrib/linux.mk
+endif
 
-restart: ## Restart the service
-	systemctl --user restart $(SERVICE)
-
-status: ## Show the service status
-	systemctl --user status $(SERVICE) --no-pager
-
-logs: ## Follow the service logs
-	journalctl --user -u $(SERVICE) -n 50 -f
-
-linger: ## Start the service at boot, before you log in
+linger: linux-only ## Linux. Start the service at boot, before you log in
 	loginctl enable-linger $(USER)
 
 # ---- office: every agent and account on one screen (docs/office.md) ----------
@@ -111,7 +97,7 @@ office: ## Run the Office on OFFICE_PORT (default 8770)
 	python3 -m office --port $(OFFICE_PORT)
 
 office-open: build ## Open the Office with the wt-monitor token, to use terminals, priority and the editor from it
-	xdg-open "http://127.0.0.1:$(OFFICE_PORT)/#monitor=$$(target/release/wt-monitor --print-token)"
+	$(OPEN) "http://127.0.0.1:$(OFFICE_PORT)/#monitor=$$(target/release/wt-monitor --print-token)"
 
 office-demo: ## Run the Office with fictional data
 	python3 -m office --port $(OFFICE_PORT) --demo
@@ -123,7 +109,7 @@ office-test: ## Test the Office (needs python3, git and node)
 office-e2e: build ## End-to-end test in a real Chrome, with a fake claude (needs playwright)
 	node office/tests/e2e.mjs
 
-office-install: ## Install and start the Office as a user service, running from this folder
+office-install: linux-only ## Install and start the Office as a user service, running from this folder (Linux)
 	install -d $(UNIT_DIR)
 	sed -e 's|@DIR@|$(CURDIR)|' -e 's|@PORT@|$(OFFICE_PORT)|' contrib/wt-office.service.in > $(UNIT_DIR)/wt-office.service
 	systemctl --user daemon-reload
@@ -131,7 +117,7 @@ office-install: ## Install and start the Office as a user service, running from 
 	systemctl --user restart wt-office.service
 	@echo "Office running at http://127.0.0.1:$(OFFICE_PORT)"
 
-office-uninstall: ## Stop and remove the Office service
+office-uninstall: linux-only ## Stop and remove the Office service
 	-systemctl --user disable --now wt-office.service
 	rm -f $(UNIT_DIR)/wt-office.service
 	systemctl --user daemon-reload

@@ -222,11 +222,23 @@ impl Terms {
         let shell = std::env::var("SHELL")
             .ok()
             .filter(|s| Path::new(s).is_absolute() && Path::new(s).is_file())
-            .unwrap_or_else(|| "/bin/bash".into());
+            .unwrap_or_else(|| {
+                if cfg!(target_os = "macos") && Path::new("/bin/zsh").is_file() {
+                    "/bin/zsh".into()
+                } else {
+                    "/bin/bash".into()
+                }
+            });
         let lang = std::env::var("LANG")
             .ok()
             .filter(|l| l.to_lowercase().contains("utf"))
-            .unwrap_or_else(|| "C.UTF-8".into());
+            .unwrap_or_else(|| {
+                if cfg!(target_os = "macos") {
+                    "en_US.UTF-8".into()
+                } else {
+                    "C.UTF-8".into()
+                }
+            });
         let env = [
             ("TERM", "xterm-256color".to_string()),
             ("COLORTERM", "truecolor".to_string()),

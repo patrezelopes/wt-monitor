@@ -3,30 +3,34 @@
 ```
  Claude Code ──Stop hook──► hook/wt-agent-hook ──POST /event──┐
                                                               ▼
- /proc ──► sampler thread (1 Hz) ──► JSON snapshot ──► HTTP server ◄── browser (index.html)
-                  │                                        ▲
-                  └── alerts ──► notify-send               └── GET /api/preview ──► ~/.claude*/projects/**.jsonl
+ Linux /proc or macOS libproc/Mach/sysctl ──► platform ──► sampler (1 Hz) ──► JSON snapshot ──► HTTP server ◄── browser (index.html)
+                                                               │                                      ▲
+                                                               └── alerts ──► notify-send/osascript   └── GET /api/preview ──► ~/.claude*/projects/**.jsonl
 ```
 
-Rust standard library only. `src/main.rs` holds the sampler, alerts and HTTP server; `src/terms.rs`, `src/pty.rs` and `src/ws.rs` implement the opt-in terminals; `src/sched.rs` holds contention measurement and the opt-in priority control. The UI is `index.html` plus the vendored xterm.js, all embedded with `include_str!`.
+Rust standard library only. `src/main.rs` holds the common sampler, alerts and HTTP server; `src/platform/` is the only code that knows how to read processes and system metrics on Linux and macOS; `src/terms.rs`, `src/pty.rs` and `src/ws.rs` implement the opt-in terminals; `src/sched/` holds the shared contention math and the Linux-only priority control. The UI is `index.html` plus the vendored xterm.js, all embedded with `include_str!`.
 
 ## Sampler
 
-Once per second, for every PID in `/proc`:
+Once per second the platform backend collects the data, and the common sampler groups it by worktree. On Linux it reads `/proc`; on macOS it uses `libproc` for PIDs, task time, RSS, threads, UID and cwd, `sysctl` (`KERN_PROCARGS2`) for the command line, and Mach calls for system CPU and memory. macOS only includes processes of the current user whose cwd is inside the watched root. The Linux steps are:
 
 1. `readlink /proc/<pid>/cwd`; skip it unless it is inside the watched root.
 2. Resolve the **worktree**: the nearest ancestor containing a `.git` entry (cached per directory).
 3. Read `stat` (utime+stime, last CPU, threads), `status` (`VmRSS`, `Cpus_allowed_list`) and `cmdline`.
 
-Per process it also sums `/proc/<pid>/task/*/schedstat` (nanoseconds running and waiting in the run queue; the file of the pid alone only covers the main thread). CPU % is the delta of utime+stime between two samples over wall time (100 % = one core, `CLK_TCK` is assumed to be 100). Per-core load comes from `/proc/stat`. Results are grouped per worktree and serialised by hand into one JSON string that `GET /api` returns.
+Per process it also sums `/proc/<pid>/task/*/schedstat` (nanoseconds running and waiting in the run queue; the file of the pid alone only covers the main thread). CPU time is normalised to nanoseconds (Linux ticks are converted assuming 100 Hz, as before); CPU % is the delta between two samples over wall time (100 % = one core). Per-core load comes from `/proc/stat` on Linux and `host_processor_info` on macOS. Results are grouped per worktree and serialised by hand into one JSON string that `GET /api` returns.
+
+The top-level JSON carries `platform` (`linux`/`macos`) and `caps` (`placement`, `contention`, `psi`). On macOS these capabilities are all false: `wait`/`waiting` and `psi` are `null`, `aff`/`cores_in_use` are empty and per-process `cpu` is `null`. `null` means “not available”; zero still means “measured as zero”. Linux keeps the numeric fields it already had. `src/platform/macos.rs` builds memory totals from `hw.memsize` and estimates available memory from free plus inactive pages; that estimate is not identical to Linux `MemAvailable`.
 
 ## Contention (always on)
+
+This section is Linux-only. On macOS there is no queue measurement, PSI or contention alert; the fields described above are `null` and the UI says so.
 
 Per worktree, the sampler turns the deltas of run and wait time into **queue %** = wait / (run + wait): the share of the time the worktree's threads were ready to run that they spent waiting for a core. Below 20 ms of ready time per sample the figure is reported as 0 (noise). It also reports `waiting`, the average number of cores' worth of threads that waited. The system-wide view is PSI (`/proc/pressure/{cpu,memory}`, `avg10`), `null` on kernels without it. A *CPU contended* alert fires when queue % is at least `WT_WAIT_PCT` for `WT_WAIT_SECS` and at least 0.3 cores were ready.
 
 ## Alerts
 
-`Alerts::check` evaluates a `Rule` per sample. A rule fires after its condition holds for `hold`, once, then re-arms when the condition clears; a 2-minute cool-down prevents flapping. Firing appends to the in-memory alert log and spawns `notify-send`, plus `WT_NOTIFY_CMD` when it is set (`notify_hook`; the agent-finished event goes through the same path).
+`Alerts::check` evaluates a `Rule` per sample. A rule fires after its condition holds for `hold`, once, then re-arms when the condition clears; a 2-minute cool-down prevents flapping. Firing appends to the in-memory alert log and spawns the native notifier (`notify-send` on Linux, `osascript` with argv on macOS), plus `WT_NOTIFY_CMD` when it is set (`notify_hook`; the agent-finished event goes through the same path). The `wait` rule is only evaluated when the platform measures contention.
 
 ## Agent events
 
@@ -72,7 +76,7 @@ A single page, no build step, no libraries, no network requests. Rows and arena 
 
 Started with `--terminals`; otherwise every `/api/terminals*` and `/ws/term/*` route is 404.
 
-- **`pty.rs`** — pseudo-terminals through direct FFI to the libc that `std` already links (`posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r`, `ioctl`, `setsid`). The child runs as a session leader with the slave as its controlling terminal; the master is `O_CLOEXEC` and the slave is opened `O_NOCTTY` so the server never adopts it.
+- **`pty.rs`** — pseudo-terminals through direct FFI to the libc that `std` already links (`posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r`, `ioctl`, `setsid`). The child runs as a session leader with the slave as its controlling terminal; the master is `O_CLOEXEC` and the slave is opened `O_NOCTTY` so the server never adopts it. The ioctl/open constants are selected per OS; the initial window size is applied on the slave before exec (macOS rejects `TIOCSWINSZ` on the master before the slave is open), and `TIOCSCTTY` uses the slave fd directly. The protocol is the same on Linux and macOS.
 - **`ws.rs`** — RFC 6455: handshake (SHA-1 + base64, tested against the RFC vectors), masked client frames, fragmentation, ping/pong, close. Client frames must be masked; messages are capped at 1 MiB.
 - **`terms.rs`** — the registry. Each terminal has a reader thread that appends to a 256 KB ring buffer and fans out to subscribers, and a waiter thread that records the exit code. Lock order is always ring → subs → exit. Attaching sends the ring first and then live output with no gap. Dead terminals are kept 10 minutes; at most 16 exist.
 
@@ -89,9 +93,11 @@ A `shell` terminal runs `$SHELL -l` (so `PATH`, `nvm` and per-folder account swi
 
 ## Priority control (opt-in)
 
+This is Linux-only. On macOS `--control` is accepted but `/api` reports `enabled: true`, `supported: false` with a reason, and every mutation answers 503 after authorization. No cgroup filesystem is touched.
+
 Started with `--control` (or `WT_CONTROL=1`); otherwise `/api/control*` answers 404 and `/api` reports `control.enabled: false`. It shares the terminals' token (`terms::authed`).
 
-- **Where.** At startup `sched.rs` finds the `user@UID.service` ancestor of its own cgroup (from `/proc/self/cgroup`) and probes it by creating and removing a test cgroup. systemd delegates `cpu` and `memory` there, so the panel can create children without privileges. If that fails, `control.supported` is `false` with a `reason` and nothing is touched.
+- **Where.** At startup the Linux scheduler module finds the `user@UID.service` ancestor of its own cgroup (from `/proc/self/cgroup`) and probes it by creating and removing a test cgroup. systemd delegates `cpu` and `memory` there, so the panel can create children without privileges. If that fails, `control.supported` is `false` with a `reason` and nothing is touched.
 - **Desired vs applied.** `POST /api/control` (`path`, and any of `cpu=baixa|normal|alta`, `high=<GiB>`, `low=<GiB>`; 0 clears) and `POST /api/control/focus` (`path`, empty to clear) only update the desired state under a mutex. The **sampler thread** applies it every cycle (`Control::enforce`): a worktree whose effective setting is not the default gets a cgroup `wtm-<fnv64 of path>` created next to `app.slice` (so it competes as a peer of your other apps), `cpu.weight`, `memory.high` and `memory.low` written when they change, and every process of the worktree moved in through `cgroup.procs` (the panel's own pid is never moved). Focus overrides the CPU level: the focused worktree gets weight 1000, the others 20.
 - **Reverting.** For every process moved, the cgroup it came from is remembered. Returning to normal writes each pid back there, resets the files to neutral values and removes the empty cgroup. Leftovers of a previous run are reset at startup; those that still hold processes stay with neutral weights and are reused.
 - **Terminals.** `Terms::create` calls `Control::on_spawn(pid)` right after the fork and before `claude` is typed, so a terminal starts inside its worktree's cgroup and `memory.high` covers everything it launches.
@@ -100,4 +106,4 @@ Started with `--control` (or `WT_CONTROL=1`); otherwise `/api/control*` answers 
 
 ## Security
 
-See the README. The server only binds to loopback and validates `Host`; mutation requires a header that browsers will not send cross-origin without a preflight that the server never approves.
+See the README. The server only binds to loopback and validates `Host`; mutation requires a header that browsers will not send cross-origin without a preflight that the server never approves. macOS process reads are limited to the current user and notifications run `osascript` with the title/body as arguments, never interpolated into the AppleScript.
