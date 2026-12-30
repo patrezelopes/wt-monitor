@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-30
+
 ### Changed
 
 - Office: the **wt-monitor** button carries the permission along, so a browser allowed to act in the Office no longer needs `make open-terminals` for the dashboard.
@@ -122,7 +124,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Initial release: per-worktree CPU, memory, threads and CPU affinity from `/proc`; alerts with desktop notifications; Claude Code `Stop` hook for "task finished" events; session preview; pins; playful view; systemd user service.
 
-[Unreleased]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/patrezelopes/wt-monitor/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/patrezelopes/wt-monitor/compare/v0.3.1...v0.4.0
