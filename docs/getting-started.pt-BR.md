@@ -28,7 +28,7 @@ Para o wt-monitor, `make run` e depois <http://127.0.0.1:8765/?demo>.
 
 A instalação completa abaixo (os dois painéis, como serviços) é para **Linux** com systemd. É preciso **git**, uma ferramenta Rust (`cargo`), **Python 3.9+** e o [Claude Code](https://claude.com/claude-code). Para as notificações na área de trabalho, `notify-send` (pacote `libnotify-bin`).
 
-**macOS:** por enquanto só o wt-monitor principal é suportado. Rode `make run TERMINALS=1` (ou apenas `make run`) e depois `make open-terminals`; as notificações usam o `osascript` do sistema. O Escritório, `make install` e `make office-install` são exclusivos do Linux. Controle de prioridade e os sensores de fila/PSI não existem no macOS, e o painel explica isso.
+**macOS:** por enquanto só o wt-monitor principal é suportado. Instale como LaunchAgent com `make install ROOT=~/dev`, rode `make hooks` se usar o Claude Code e depois `make open-terminals`; as notificações usam o `osascript` do sistema. Use `make status`, `make logs`, `make restart` e `make uninstall` para gerenciar. O agente do launchd inicia no login, com os terminais habilitados a menos que você use `make install TERMINALS=`. O Escritório e o `make office-install` são exclusivos do Linux. Controle de prioridade e os sensores de fila/PSI não existem no macOS, e o painel explica isso.
 
 ```bash
 make install ROOT=~/dev   # wt-monitor; ROOT é a pasta onde ficam os seus repositórios
@@ -38,7 +38,7 @@ make office-install       # o Escritório
 
 Os dois passam a ligar sozinhos quando você entra no sistema. O Escritório roda a partir desta pasta, então não a mova nem apague.
 
-O `make install` liga os terminais e o controle de prioridade, que permitem à página executar comandos como você, protegidos por um token. Para instalar sem eles: `make install TERMINALS= CONTROL=`. Leia o [SECURITY.md](../SECURITY.md) antes de usar numa máquina compartilhada.
+O `make install` liga os terminais e, no Linux, o controle de prioridade, que permitem à página executar comandos como você, protegidos por um token. Para instalar sem eles: `make install TERMINALS= CONTROL=` (no macOS só `TERMINALS=` se aplica). Leia o [SECURITY.md](../SECURITY.md) antes de usar numa máquina compartilhada.
 
 ## 3. Libere o navegador
 
@@ -82,7 +82,8 @@ Em **Máquina**, abra um worktree para dar mais ou menos CPU a ele, ou limitar a
 ## Atualizar
 
 ```bash
-git pull && make hooks && make install && make office-install
+git pull && make hooks && make install
+make office-install   # só Linux
 ```
 
 A instalação reinicia o wt-monitor: **os terminais abertos pelo painel são fechados** e as prioridades voltam ao normal. As conversas ficam guardadas e podem ser retomadas em **Retomar aqui**.

@@ -64,7 +64,7 @@ Terminals, machine usage, priority and your IDE are there too, provided by wt-mo
 | Queue wait, PSI and CPU contention alerts | yes | no — shown as unavailable |
 | CPU affinity and last used core | yes | no — shown as unavailable |
 | CPU/memory priority control | cgroup v2 | unavailable, with no substitute |
-| Start at login (`make install`) | systemd user service | not yet |
+| Start at login (`make install`) | systemd user service | launchd user agent |
 | Office | yes | Linux-only for now |
 
 ## How is this different?
@@ -108,7 +108,9 @@ make linger             # optional: start at boot, before you log in
 
 ### macOS
 
-The core dashboard, terminals, notifications and editor work on macOS. Run `make run` (add `TERMINALS=1` to opt in to terminals) and `make open`. There is no `make install`/service integration on macOS yet: the systemd targets refuse to run there, and the Office is not supported.
+The core dashboard, terminals, notifications and editor work on macOS. To run it in the foreground, use `make run` (add `TERMINALS=1` to opt in to terminals) and `make open`. `make install` installs the binary and a **launchd user agent** that starts it when you log in, with terminals enabled unless you pass `TERMINALS=`. Use `make status`, `make logs`, `make restart` and `make uninstall` to manage it. The agent lives in `~/Library/LaunchAgents/wt-monitor.plist`; its logs are in `~/Library/Logs/wt-monitor.log` and `wt-monitor.err.log`. A LaunchAgent starts at login, not before login, and the Office is not supported on macOS.
+
+`make install` also accepts `ROOT=`, `PORT=` and `PREFIX=`; `CONTROL=` has no effect on macOS. The LaunchAgent uses the `gui/<uid>` launchd domain by default; override `LAUNCHCTL_DOMAIN=user/<uid>` if you install it from a session without a GUI.
 
 Queue wait, PSI, CPU affinity and priority control are Linux-only. The API sends `null` for the unavailable sensors and the panel says so instead of displaying zero. `--control` is accepted but reports that priority control is unavailable; it does not change the system.
 
@@ -169,12 +171,12 @@ The dashboard can run terminals itself. This is **off by default**: it lets a we
 
 ```bash
 make run TERMINALS=1          # or: wt-monitor --terminals   (WT_TERMINALS=1 also works)
-make install                  # as the systemd user service: terminals and priority control are ON by default
-make install TERMINALS=       # same, without terminals (CONTROL= turns the control off)
+make install                  # Linux: systemd user service (terminals+control ON); macOS: LaunchAgent (terminals ON)
+make install TERMINALS=       # same, without terminals (CONTROL= turns the Linux control off)
 make open-terminals           # opens the dashboard with the one-time token in the link
 ```
 
-On macOS use `make run TERMINALS=1` and `make open-terminals`; service targets are Linux-only.
+On macOS `make install` creates a LaunchAgent; run `make open-terminals` afterwards to authorize the browser.
 
 A random 256-bit secret is created on first use in `~/.config/wt-monitor/token` (mode `0600`) and is never returned by the API. `make open-terminals` opens `http://127.0.0.1:8765/#token=…` once; the browser remembers the token (the fragment is never sent to the server) and the link is cleaned from the address bar. Without the token the *Terminals* tab explains how to get it and its buttons stay disabled.
 
@@ -201,11 +203,11 @@ The PTY and the WebSocket are implemented with the standard library only (no cra
 | `make fmt` / `make fmt-check` | Format / check formatting |
 | `make lint` | `clippy`, warnings are errors |
 | `make js-check` | Syntax-check the page script (needs `node`) |
-| `make check` | `fmt-check`, `lint`, `test`, `js-check` (and Office tests; the `/proc` test is skipped outside Linux) |
+| `make check` | `fmt-check`, `lint`, `test`, `js-check`, Office tests (the `/proc` test is skipped outside Linux) and, on macOS, LaunchAgent rendering |
 | `make e2e` | End-to-end tests of the terminals, of the priority control (moves real processes between cgroups and restores them) and in a real headless Chrome (CI runs `check` and `e2e`; the control test is skipped where cgroups are not delegated) |
-| `make install` | Linux only. Build, install to `PREFIX/bin`, enable + (re)start the systemd user service |
-| `make uninstall` | Linux only. Stop and remove the service and binary |
-| `make restart` / `status` / `logs` | Linux only. Manage the service (`logs` follows `journalctl`) |
+| `make install` | Build, install to `PREFIX/bin` and start the user service: systemd on Linux, LaunchAgent on macOS. Terminals are ON unless `TERMINALS=`; Linux also enables priority control |
+| `make uninstall` | Stop and remove the service and binary |
+| `make restart` / `status` / `logs` | Manage the service (`logs` follows `journalctl` on Linux or tails `~/Library/Logs/wt-monitor*.log` on macOS) |
 | `make linger` | Linux only. Start the service at boot, before you log in |
 | `make hooks` | Install the Claude Code `Stop` hook (backs up each `settings.json`) |
 | `make hooks-uninstall` | Remove the hook again |
@@ -277,7 +279,7 @@ See [docs/architecture.md](docs/architecture.md).
 
 ## Limitations
 
-Linux and macOS. Priority control, queue wait, PSI, affinity and CPU pinning are Linux-only. On macOS, memory availability is estimated from free and inactive pages, so the percentage is not directly comparable to Linux's `MemAvailable`. Priority control needs cgroup v2 with `cpu` and `memory` delegated to your user, and it cannot limit memory a process already allocated. Terminals run your login shell and are limited to 16; they do not attach to sessions you started elsewhere. Memory is the sum of RSS, so pages shared between processes are counted more than once. Task detection relies on Claude Code's `Stop` hook, which fires after *every* completed response, not only long tasks. Agent, skill and *waiting for you* detection is **inferred from the transcript files** (their format is not a stable API) and is a best-effort heuristic. The UI uses Inter / JetBrains Mono when installed and falls back to system fonts; it makes no network requests. macOS notifications can be suppressed by System Settings; the dashboard does not require notification permission to run. The Office and login-service installation are not supported on macOS yet.
+Linux and macOS. Priority control, queue wait, PSI, affinity and CPU pinning are Linux-only. On macOS, memory availability is estimated from free and inactive pages, so the percentage is not directly comparable to Linux's `MemAvailable`. Priority control needs cgroup v2 with `cpu` and `memory` delegated to your user, and it cannot limit memory a process already allocated. Terminals run your login shell and are limited to 16; they do not attach to sessions you started elsewhere. Memory is the sum of RSS, so pages shared between processes are counted more than once. Task detection relies on Claude Code's `Stop` hook, which fires after *every* completed response, not only long tasks. Agent, skill and *waiting for you* detection is **inferred from the transcript files** (their format is not a stable API) and is a best-effort heuristic. The UI uses Inter / JetBrains Mono when installed and falls back to system fonts; it makes no network requests. macOS notifications can be suppressed by System Settings; the dashboard does not require notification permission to run. The Office is not supported on macOS yet.
 
 ## Contributing & license
 

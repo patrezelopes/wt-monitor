@@ -28,7 +28,7 @@ For wt-monitor, `make run` and then <http://127.0.0.1:8765/?demo>.
 
 The full installation below (both panels, installed as services) is for **Linux** with systemd. It needs **git**, a **Rust** toolchain (`cargo`), **Python 3.9+** and [Claude Code](https://claude.com/claude-code). For desktop notifications, `notify-send` (package `libnotify-bin`).
 
-**macOS:** only the core wt-monitor is supported for now. Run `make run TERMINALS=1` (or just `make run`), then `make open-terminals`; notifications use the built-in `osascript`. The Office, `make install` and `make office-install` are Linux-only. Priority control and the queue/PSI sensors are unavailable on macOS and the panel says so.
+**macOS:** only the core wt-monitor is supported for now. Install it as a LaunchAgent with `make install ROOT=~/dev`, run `make hooks` if you use Claude Code, and then `make open-terminals`; notifications use the built-in `osascript`. Use `make status`, `make logs`, `make restart` and `make uninstall` to manage it. The launchd agent starts at login, with terminals enabled unless you use `make install TERMINALS=`. The Office and `make office-install` are Linux-only. Priority control and the queue/PSI sensors are unavailable on macOS and the panel says so.
 
 ```bash
 make install ROOT=~/dev   # wt-monitor; ROOT is the folder that holds your repositories
@@ -38,7 +38,7 @@ make office-install       # the Office
 
 Both start by themselves when you log in. The Office runs from this folder, so do not move or delete it.
 
-`make install` turns on terminals and priority control, which let the page run commands as you, protected by a token. To install without them: `make install TERMINALS= CONTROL=`. Read [SECURITY.md](../SECURITY.md) before using it on a shared machine.
+`make install` turns on terminals and, on Linux, priority control, which let the page run commands as you, protected by a token. To install without them: `make install TERMINALS= CONTROL=` (on macOS only `TERMINALS=` applies). Read [SECURITY.md](../SECURITY.md) before using it on a shared machine.
 
 ## 3. Unlock the browser
 
@@ -82,7 +82,8 @@ In **Máquina**, open a worktree to give it more or less CPU, or to limit its me
 ## Updating
 
 ```bash
-git pull && make hooks && make install && make office-install
+git pull && make hooks && make install
+make office-install   # Linux only
 ```
 
 Installing restarts wt-monitor: **terminals opened by the panel are closed** and priorities return to normal. Conversations are kept and can be resumed with **Retomar aqui**.

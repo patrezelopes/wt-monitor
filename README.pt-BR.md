@@ -64,7 +64,7 @@ Terminais, uso da máquina, prioridade e a sua IDE também estão lá, fornecido
 | Fila de CPU, PSI e alertas de disputa | sim | não — exibidos como indisponíveis |
 | Afinidade de CPU e último núcleo usado | sim | não — exibidos como indisponíveis |
 | Controle de prioridade de CPU/memória | cgroup v2 | indisponível, sem substituto |
-| Iniciar com o login (`make install`) | serviço de usuário do systemd | ainda não |
+| Iniciar com o login (`make install`) | serviço de usuário do systemd | LaunchAgent do launchd |
 | Escritório | sim | só Linux por enquanto |
 
 ## Como isso se diferencia?
@@ -108,7 +108,9 @@ make linger             # opcional: sobe no boot, antes do login
 
 ### macOS
 
-O painel, os terminais, as notificações e o editor funcionam no macOS. Rode `make run` (acrescente `TERMINALS=1` para habilitar os terminais) e `make open`. Ainda não há `make install`/serviço no macOS: os alvos de systemd recusam rodar ali, e o Escritório não é suportado.
+O painel, os terminais, as notificações e o editor funcionam no macOS. Para rodar em primeiro plano, use `make run` (acrescente `TERMINALS=1` para habilitar os terminais) e `make open`. O `make install` instala o binário e um **LaunchAgent do launchd** que inicia o painel quando você entra no sistema, com os terminais habilitados por padrão (use `TERMINALS=` para desligar). Use `make status`, `make logs`, `make restart` e `make uninstall` para gerenciar. O agente fica em `~/Library/LaunchAgents/wt-monitor.plist`; os logs ficam em `~/Library/Logs/wt-monitor.log` e `wt-monitor.err.log`. O LaunchAgent inicia no login, não antes do login, e o Escritório não é suportado no macOS.
+
+O `make install` também aceita `ROOT=`, `PORT=` e `PREFIX=`; `CONTROL=` não tem efeito no macOS. O LaunchAgent usa o domínio `gui/<uid>` do launchd por padrão; use `LAUNCHCTL_DOMAIN=user/<uid>` se instalar a partir de uma sessão sem interface gráfica.
 
 Fila de CPU, PSI, afinidade e controle de prioridade são exclusivos do Linux. A API manda `null` para os sensores que não existem e o painel explica isso em vez de mostrar zero. `--control` é aceito, mas informa que o controle de prioridade está indisponível; nada é alterado no sistema.
 
@@ -169,12 +171,12 @@ O painel pode abrir terminais por conta própria. Isso vem **desligado por padr�
 
 ```bash
 make run TERMINALS=1          # ou: wt-monitor --terminals   (WT_TERMINALS=1 também funciona)
-make install                  # como serviço de usuário do systemd: terminais e controle vêm LIGADOS por padrão
-make install TERMINALS=       # igual, sem os terminais (CONTROL= desliga o controle)
+make install                  # Linux: serviço do systemd (terminais+controle LIGADOS); macOS: LaunchAgent (terminais LIGADOS)
+make install TERMINALS=       # igual, sem os terminais (CONTROL= desliga o controle no Linux)
 make open-terminals           # abre o painel com o token de uso único no link
 ```
 
-No macOS use `make run TERMINALS=1` e `make open-terminals`; os alvos de serviço são exclusivos do Linux.
+No macOS o `make install` cria um LaunchAgent; rode `make open-terminals` depois para autorizar o navegador.
 
 Um segredo aleatório de 256 bits é criado no primeiro uso em `~/.config/wt-monitor/token` (modo `0600`) e nunca é devolvido pela API. O `make open-terminals` abre `http://127.0.0.1:8765/#token=…` uma vez; o navegador guarda o token (o fragmento nunca é enviado ao servidor) e o link some da barra de endereço. Sem o token, a aba *Terminais* explica como obtê-lo e os botões ficam desativados.
 
@@ -201,11 +203,11 @@ O PTY e o WebSocket são implementados só com a biblioteca padrão (sem crates)
 | `make fmt` / `make fmt-check` | Formata / confere a formatação |
 | `make lint` | `clippy`, avisos viram erros |
 | `make js-check` | Confere a sintaxe do script da página (precisa do `node`) |
-| `make check` | `fmt-check`, `lint`, `test`, `js-check` (e testes do Escritório; o teste que lê `/proc` é pulado fora do Linux) |
+| `make check` | `fmt-check`, `lint`, `test`, `js-check`, testes do Escritório (o teste que lê `/proc` é pulado fora do Linux) e, no macOS, a geração do LaunchAgent |
 | `make e2e` | Testes de ponta a ponta dos terminais, do controle de prioridade (move processos reais entre cgroups e os restaura) e num Chrome headless de verdade (o CI roda `check` e `e2e`; o teste de controle é ignorado onde os cgroups não são delegados) |
-| `make install` | Só Linux. Compila, instala em `PREFIX/bin`, ativa e (re)inicia o serviço de usuário |
-| `make uninstall` | Só Linux. Para e remove o serviço e o binário |
-| `make restart` / `status` / `logs` | Só Linux. Gerencia o serviço (`logs` acompanha o `journalctl`) |
+| `make install` | Compila, instala em `PREFIX/bin` e inicia o serviço de usuário: systemd no Linux, LaunchAgent no macOS. Terminais vêm LIGADOS a menos que `TERMINALS=`; no Linux o controle de prioridade também vem ligado |
+| `make uninstall` | Para e remove o serviço e o binário |
+| `make restart` / `status` / `logs` | Gerencia o serviço (`logs` acompanha o `journalctl` no Linux ou segue `~/Library/Logs/wt-monitor*.log` no macOS) |
 | `make linger` | Só Linux. Sobe o serviço no boot, antes do login |
 | `make hooks` | Instala o hook `Stop` do Claude Code (faz backup de cada `settings.json`) |
 | `make hooks-uninstall` | Remove o hook |
@@ -277,7 +279,7 @@ Veja [docs/architecture.md](docs/architecture.md).
 
 ## Limitações
 
-Linux e macOS. Controle de prioridade, fila de CPU, PSI, afinidade e fixação de CPUs são exclusivos do Linux. No macOS a memória disponível é estimada a partir das páginas livres e inativas, então o percentual não é diretamente comparável ao `MemAvailable` do Linux. O controle de prioridade exige cgroup v2 com `cpu` e `memory` delegados ao seu usuário e não consegue limitar a memória que um processo já alocou. Os terminais executam o seu shell de login e são limitados a 16; não se conectam a sessões que você iniciou em outro lugar. A memória é a soma do RSS, então páginas compartilhadas entre processos são contadas mais de uma vez. A detecção de tarefas usa o hook `Stop` do Claude Code, que dispara após *toda* resposta concluída, não só em tarefas longas. A detecção de agentes, skills e *aguardando você* é **inferida dos arquivos de transcrição** (o formato não é uma API estável) e é uma heurística de melhor esforço. A interface usa Inter / JetBrains Mono quando instaladas e cai para as fontes do sistema; não faz nenhuma requisição de rede. As notificações do macOS podem ser silenciadas nos Ajustes do Sistema; o painel não exige permissão de notificação para funcionar. O Escritório e a instalação como serviço no login ainda não são suportados no macOS.
+Linux e macOS. Controle de prioridade, fila de CPU, PSI, afinidade e fixação de CPUs são exclusivos do Linux. No macOS a memória disponível é estimada a partir das páginas livres e inativas, então o percentual não é diretamente comparável ao `MemAvailable` do Linux. O controle de prioridade exige cgroup v2 com `cpu` e `memory` delegados ao seu usuário e não consegue limitar a memória que um processo já alocou. Os terminais executam o seu shell de login e são limitados a 16; não se conectam a sessões que você iniciou em outro lugar. A memória é a soma do RSS, então páginas compartilhadas entre processos são contadas mais de uma vez. A detecção de tarefas usa o hook `Stop` do Claude Code, que dispara após *toda* resposta concluída, não só em tarefas longas. A detecção de agentes, skills e *aguardando você* é **inferida dos arquivos de transcrição** (o formato não é uma API estável) e é uma heurística de melhor esforço. A interface usa Inter / JetBrains Mono quando instaladas e cai para as fontes do sistema; não faz nenhuma requisição de rede. As notificações do macOS podem ser silenciadas nos Ajustes do Sistema; o painel não exige permissão de notificação para funcionar. O Escritório ainda não é suportado no macOS.
 
 ## Contribuir e licença
 

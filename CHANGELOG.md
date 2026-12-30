@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - **macOS support for the core dashboard.** Native `libproc`/Mach/`sysctl` sampling, POSIX terminals with per-OS constants, desktop notifications through `osascript`, editor discovery and a macOS CI job. API/UI now expose `platform` and capabilities; queue wait, PSI, affinity and last core are `null`/empty on macOS and the priority control reports itself unavailable.
 
+- **macOS login service.** `make install` now installs a launchd user agent (with terminals on by default) and `make uninstall`, `make restart`, `make status` and `make logs` manage it. The agent starts at login, not before login.
+
 ### Changed
 
 - Office: the **wt-monitor** button carries the permission along, so a browser allowed to act in the Office no longer needs `make open-terminals` for the dashboard.
